@@ -1,4 +1,4 @@
-package com.mycompany.javafxapplication1;
+package com.mycompany.javafxapplication;
 
 import javafx.application.Application;
 import javafx.fxml.FXMLLoader;
@@ -13,8 +13,8 @@ import java.util.logging.Logger;
 /**
  * JavaFX App
  */
-public class App extends Application {
 
+public class App extends Application {
     @Override
     public void start(Stage stage) throws IOException {
         Stage secondaryStage = new Stage();
@@ -34,7 +34,7 @@ public class App extends Application {
         }
         try {
             FXMLLoader loader = new FXMLLoader();
-            loader.setLocation(getClass().getResource("primary.fxml"));
+            loader.setLocation(this.getClass().getResource("primary.fxml"));
             Parent root = loader.load();
             Scene scene = new Scene(root, 640, 480);
             secondaryStage.setScene(scene);
@@ -47,7 +47,7 @@ public class App extends Application {
     }
 
     public static void main(String[] args) {
-        launch();
+        launch(args);
     }
 
 }

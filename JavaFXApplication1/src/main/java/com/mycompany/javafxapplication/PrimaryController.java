@@ -1,6 +1,5 @@
-package com.mycompany.javafxapplication1;
+package com.mycompany.javafxapplication;
 
-import java.io.IOException;
 import java.util.Optional;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
