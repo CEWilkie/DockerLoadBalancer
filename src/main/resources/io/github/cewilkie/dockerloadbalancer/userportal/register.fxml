@@ -11,7 +11,7 @@
 <?import javafx.scene.layout.VBox?>
 <?import javafx.scene.text.Text?>
 
-<AnchorPane id="AnchorPane" prefHeight="316.0" prefWidth="607.0" xmlns="http://javafx.com/javafx/23.0.1" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.mycompany.javafxapplication.RegisterController">
+<AnchorPane id="AnchorPane" prefHeight="316.0" prefWidth="607.0" xmlns="http://javafx.com/javafx/23.0.1" xmlns:fx="http://javafx.com/fxml/1" fx:controller="io.github.cewilkie.dockerloadbalancer.userportal.RegisterController">
    <children>
       <VBox alignment="CENTER" VBox.vgrow="ALWAYS">
          <children>

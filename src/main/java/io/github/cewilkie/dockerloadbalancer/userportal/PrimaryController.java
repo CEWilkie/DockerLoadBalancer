@@ -1,4 +1,4 @@
-package com.mycompany.javafxapplication;
+package io.github.cewilkie.dockerloadbalancer.userportal;
 
 import java.util.Optional;
 import javafx.fxml.FXML;
@@ -9,7 +9,6 @@ import javafx.scene.Group;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
-import javafx.scene.control.Alert.AlertType;
 import javafx.scene.control.ButtonType;
 import javafx.stage.Stage;
 import javafx.scene.control.PasswordField;

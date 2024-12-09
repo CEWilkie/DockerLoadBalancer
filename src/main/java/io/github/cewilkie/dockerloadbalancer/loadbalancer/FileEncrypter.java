@@ -1,11 +1,8 @@
-package com.mycompany.javafxapplication;
+package io.github.cewilkie.dockerloadbalancer.loadbalancer;
 
-import javax.crypto.Cipher;
 import java.io.*;
-import java.sql.Array;
+import java.io.File;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
 
 import static java.lang.Math.ceil;
 
@@ -31,7 +28,7 @@ public class FileEncrypter {
 
 
 
-    public FileEncrypter(File _fileToEncrypt) throws IOException {
+    public FileEncrypter(java.io.File _fileToEncrypt) throws IOException {
         filePathToEncrypt = _fileToEncrypt.getPath();
         fileName = _fileToEncrypt.getName();
         System.out.printf("%s %s\n", filePathToEncrypt, fileName);
@@ -45,7 +42,7 @@ public class FileEncrypter {
 
         for (int i = 0; i < 4; i++) {
             // Create File for fileChunk
-            File fileChunk = new File("Encrypted/chunk" + (i+1) + ".en");
+            java.io.File fileChunk = new java.io.File("Encrypted/chunk" + (i+1) + ".en");
             fileChunk.createNewFile();
 
             // Encrypt Chunk
@@ -58,13 +55,13 @@ public class FileEncrypter {
 
     }
 
-    public File decryptFile() throws IOException {
+    public java.io.File decryptFile() throws IOException {
         ArrayList<byte[]> fileBytes = new ArrayList<>() {};
 
         // Retrieve all chunkBytes into fileBytes
         for (int i = 0; i < 4; i++) {
             // Read chunkBytes
-            FileInputStream fis = new FileInputStream(new File("Encrypted/chunk" + (i+1) + ".en"));
+            FileInputStream fis = new FileInputStream(new java.io.File("Encrypted/chunk" + (i+1) + ".en"));
             byte[] chunkBytes = fis.readAllBytes();
 
             // Decrypt bytes
@@ -92,7 +89,7 @@ public class FileEncrypter {
 
 
     public static void main(String[] args) throws IOException {
-        FileEncrypter fe = new FileEncrypter(new File("Files/EncryptTestOriginal.pdf"));
+        FileEncrypter fe = new FileEncrypter(new java.io.File("Files/EncryptTestOriginal.pdf"));
         File result = fe.decryptFile();
     }
 }
