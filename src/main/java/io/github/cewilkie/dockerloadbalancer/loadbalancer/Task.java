@@ -1,0 +1,52 @@
+package io.github.cewilkie.dockerloadbalancer.loadbalancer;
+
+import java.sql.Time;
+import java.util.Random;
+
+public class Task {
+    long processingTime; // measure in ms ranging from 30-60 seconds
+    long startTime = 0;
+    boolean taskCompleted = false;
+    FileServer server;
+
+    final LoadBalancer.UserFunctions instruction;
+    final String fileName;
+
+    Task(LoadBalancer.UserFunctions _instructionCode, String _fileName, long _processingTime) {
+        instruction = _instructionCode;
+        fileName = _fileName;
+        processingTime = _processingTime * 1000; // seconds -> milliseconds
+    }
+
+    void AssignFileServer(FileServer _fileServer) {
+        // once task is started it cannot change fileServer until completion, where it is unassigned
+        if (startTime != 0) return;
+
+        if (server != null) {
+            // Remove 1 incoming request from current assigned server
+            server.updateRequests(-1, -processingTime);
+        }
+
+        // Give new assigned server with +1 request
+        server = _fileServer;
+        if (server != null){
+            server.updateRequests(+1, processingTime);
+        }
+    }
+
+    void StartTask(FileServer _serverResource) {
+        startTime = System.currentTimeMillis();
+        server = _serverResource;
+    }
+
+    void ProcessTask() {
+        processingTime -= System.currentTimeMillis() - startTime;
+
+        if (TaskComplete())
+            AssignFileServer(null);
+    }
+
+    boolean TaskComplete() {
+        return processingTime <= 0;
+    }
+}

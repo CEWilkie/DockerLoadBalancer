@@ -4,7 +4,7 @@
 <?import javafx.scene.control.*?>
 <?import javafx.scene.layout.*?>
 
-<VBox alignment="CENTER" prefHeight="271.0" prefWidth="439.0" spacing="20.0" xmlns="http://javafx.com/javafx/11.0.14-internal" xmlns:fx="http://javafx.com/fxml/1" fx:controller="io.github.cewilkie.dockerloadbalancer.userportal.PrimaryController">
+<VBox alignment="CENTER" prefHeight="271.0" prefWidth="439.0" spacing="20.0" xmlns="http://javafx.com/javafx/11.0.14-internal" xmlns:fx="http://javafx.com/fxml/1" fx:controller="io.github.cewilkie.dockerloadbalancer.userportal.LoginController">
    <children>
       <GridPane alignment="CENTER">
         <columnConstraints>

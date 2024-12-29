@@ -84,6 +84,7 @@ public class RegisterController {
     private void registerBtnHandler(ActionEvent event) {
         Stage secondaryStage = new Stage();
         Stage primaryStage = (Stage) registerBtn.getScene().getWindow();
+
         try {
             FXMLLoader loader = new FXMLLoader();
             DB myObj = new DB();
@@ -121,7 +122,7 @@ public class RegisterController {
         Stage primaryStage = (Stage) backLoginBtn.getScene().getWindow();
         try {
             FXMLLoader loader = new FXMLLoader();
-            loader.setLocation(getClass().getResource("primary.fxml"));
+            loader.setLocation(getClass().getResource("login.fxml"));
             Parent root = loader.load();
             Scene scene = new Scene(root, 640, 480);
             secondaryStage.setScene(scene);

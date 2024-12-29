@@ -22,48 +22,17 @@ public class App extends Application {
 
         // Load FXML
         FXMLLoader loader = new FXMLLoader();
-        loader.setLocation(getClass().getResource("primary.fxml"));
+        loader.setLocation(getClass().getResource("login.fxml"));
         Parent root = loader.load();
         Scene scene = new Scene(root, 640, 480);
         secondaryStage.setScene(scene);
-        secondaryStage.setTitle("Primary View");
+        secondaryStage.setTitle("Login Page");
         secondaryStage.show();
     }
 
     public static void main(String[] args) {
-        // connect to LoadBalancer
-        try (Socket socket = new Socket("localhost", LoadBalancer.port)) {
-            OutputStream output = socket.getOutputStream();
-            PrintWriter writer = new PrintWriter(output, true);
 
-            InputStream socketInputStream = socket.getInputStream();
-            BufferedReader socketReader = new BufferedReader(new InputStreamReader(socketInputStream));
+        launch(args);
 
-            // Launch JavaFX window
-            // Program execution remains here until window closure
-            launch(args);
-
-            Scanner reader = new Scanner(System.in);
-
-            String input = "";
-            while (true) {
-                System.out.printf("What Function: ");
-                input = reader.nextLine();
-
-                // exit case
-                if (input.equals("bye"))
-                    break;
-                else
-                    writer.println(input);
-            }
-
-
-            // ...
-            // closure of window on scope exit
-            writer.println(LoadBalancer.UserFunctions.CLOSE_SERVER);
-        }
-        catch (IOException e) {
-            System.out.printf("Failed to connect to server: %s\n", e.getMessage());
-        }
     }
 }

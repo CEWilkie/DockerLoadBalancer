@@ -15,7 +15,7 @@ import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
 import javafx.scene.paint.Color;
 
-public class PrimaryController {
+public class LoginController {
 
     @FXML
     private Button registerBtn;

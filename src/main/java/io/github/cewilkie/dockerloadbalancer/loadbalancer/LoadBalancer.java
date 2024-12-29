@@ -6,6 +6,7 @@ import java.io.*;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.util.ArrayList;
+import java.util.Random;
 
 /*
 Constantly running on a docker container
@@ -19,8 +20,6 @@ class Instruction extends Pair<LoadBalancer.UserFunctions, String> {
     }
 }
 
-
-
 public class LoadBalancer {
     // Server
     public static final int port = 6969;
@@ -32,16 +31,21 @@ public class LoadBalancer {
     private UserFunctions currentInstruction = UserFunctions.NO_INSTRUCTION;
     public enum UserFunctions {
         // Files
-        CREATE_FILE, RETRIEVE_FILE, APPEND_FILE, WRITE_FILE,
-        FILE_NAME, FILE_CONTENTS, END_FILE,
+        UPLOAD_FILE, DOWNLOAD_FILE, UPDATE_FILE,
 
         // Further Server Instructions
-        DATA, CLOSE_SERVER, NO_INSTRUCTION, END_INSTRUCTION,
+        CLOSE_SERVER, NO_INSTRUCTION,
     }
 
     // FileServers
-    private int numFileServers;
-    private final Thread fileManagementThread = new Thread(this::HandleFiles);
+    private ArrayList<FileServer> fileServers;
+    private final Thread userFunctionThread = new Thread(this::HandleUserFunctions);
+
+    // Tasks
+    Random taskTimeRandom = new Random();
+    ArrayList<Task> waitingTasks = new ArrayList<>();
+    ArrayList<Task> processingTasks = new ArrayList<>();
+    ArrayList<Task> completedTasks = new ArrayList<>();
 
     private void AwaitUserConnection() throws IOException {
         user = serverSocket.accept();
@@ -80,33 +84,34 @@ public class LoadBalancer {
      */
 
     public void Run() {
-        // Startup threads
-        fileManagementThread.start();
-        UserFunctions[] ufValues = UserFunctions.values();
+        // Startup thread to retrieve user instructions
+        userFunctionThread.start();
 
-        // Mainloop
+        // Now process tasks
         boolean running = true;
         while (running) {
-            // start of instruction chain
-            Instruction instruction = GetInstruction();
-            switch (instruction.getKey()) {
-                case CREATE_FILE:
-                    CreateFile(instruction.getValue());
-                    break;
-
-                case RETRIEVE_FILE:
-                    RetrieveFile(instruction.getValue());
-                    break;
-
-                default: // NO_INSTRUCTION
+            // Move task out of waiting if resource is free
+            for (var task : waitingTasks) {
+                // Determine priority task
             }
+
+
+            // Process Tasks
+            for (var task : processingTasks) {
+
+            }
+
+
+            // Finalise
+
 
 
         }
 
+
         try {
             // waits for remaining fileServer tasks to complete
-            fileManagementThread.join();
+            userFunctionThread.join();
             serverSocket.close();
         }
         catch (IOException e) {
@@ -118,72 +123,108 @@ public class LoadBalancer {
     }
 
     private Instruction GetInstruction() {
+        // default to no instruction
         Instruction result = new Instruction(UserFunctions.NO_INSTRUCTION, "");
 
         try {
-            // recieve incoming requests from user
+            // receive incoming instruction arguments from user and split
+            // second argument should be a filename
             String instructionStr = userInputStream.readLine();
             String[] instructionArgs = instructionStr.split(" ", 2);
 
-            try {
-                // Convert first argument into instruction
-                UserFunctions instruction = UserFunctions.values()[Integer.parseInt(instructionArgs[0])];
-                if (instructionArgs.length > 1)
-                    result = new Instruction(instruction, instructionArgs[1]);
-                else
-                    result = new Instruction(instruction, "");
-            }
-            catch (NumberFormatException e) {
-                result = new Instruction(UserFunctions.DATA, instructionStr);
-            }
-            catch (NullPointerException e) {
-                return result;
-            }
+            // Convert first argument into instruction code
+            UserFunctions instruction = UserFunctions.values()[Integer.parseInt(instructionArgs[0])];
+
+            if (instructionArgs.length > 1)
+                result = new Instruction(instruction, instructionArgs[1]);
+            else
+                result = new Instruction(instruction, "");
         }
         catch (IOException e) {
-            // failed to read line
+            // failed to read line, default to no instruction
             System.out.printf("Failed to read input: %s\n", e.getMessage());
         }
 
         return result;
     }
 
-    private void CreateFile(String _fileName) {
-        System.out.printf("Creating file %s\n", _fileName);
-        Instruction contents = new Instruction(UserFunctions.DATA, "");
-        ArrayList<String> fileStrings = new ArrayList<>();
-        while (contents.getKey() != UserFunctions.END_INSTRUCTION) {
-            contents = GetInstruction();
-            fileStrings.add(contents.getValue());
-        }
+    private void UploadFile(String _fileName) {
+        // Read the file from Waiting directory. This file should be scp'd into the container before making an
+        // instruction
 
-        File createFile = new File("Files/" + _fileName);
+        ArrayList<String> fileChunkNames = new ArrayList<>();
+
         try {
-            createFile.createNewFile();
-            FileOutputStream cfWriter = new FileOutputStream(createFile);
-
-            for (String s : fileStrings) {
-                cfWriter.write((s + "\n").getBytes());
-            }
+            // Encrypts and splits file into 4 chunks
+            File fileToEncrypt = new File("loadBalancerLocal/Waiting/" + _fileName);
+            fileChunkNames = FileEncrypter.encryptFile(fileToEncrypt, "loadBalancerLocal/Waiting/");
         }
-        catch (IOException e) {
-            System.out.printf("Failed to create file: %s. Error: %s\n", _fileName, e.getMessage());
+        catch (Exception e) {
+            System.out.printf("Error: %s\n", e.getMessage());
+        }
+
+        // Create task for each of the chunks to be processed
+        for (String fileChunkName : fileChunkNames) {
+            Task fileTask = new Task(UserFunctions.UPLOAD_FILE, fileChunkName,
+                    taskTimeRandom.nextInt(30, 90));
+
+            // assigns task to the least busy fileServer initially
+            // this may change later should the fileServer be overwhelmed
+
+            FileServer leastBusy = fileServers.get(0);
+            long leastBusyTime = leastBusy.getIncomingTaskTime();
+            for (var fileServer : fileServers) {
+                if (fileServer.getIncomingTaskTime() < leastBusyTime) {
+                    leastBusy = fileServer;
+                    leastBusyTime = leastBusy.getIncomingTaskTime();
+                }
+            }
+
+            // Add task to waiting queue
+            fileTask.AssignFileServer(leastBusy);
+            waitingTasks.add(fileTask);
         }
     }
 
-    private void RetrieveFile(String _fileName) {
+    private void DownloadFile(String _fileName) {
 
+    }
+
+    private void UpdateFile(String _fileName) {
+        // TODO: UpdateFile
     }
 
 
     /*
-    Thread Two, perform tasks on files
+    Thread Two, awaits user's instructions and creates tasks from them.
      */
 
-    private void HandleFiles() {
-        // Process files
-        // + implement algorithms
-        // + prevent fileserver overloading
+    private void HandleUserFunctions() {
+        // Enter into
+        boolean running = true;
+        while (running) {
+            // retrieve user instruction
+            Instruction instruction = GetInstruction();
+            switch (instruction.getKey()) {
+                case UPLOAD_FILE:
+                    UploadFile(instruction.getValue());
+                    break;
+                case DOWNLOAD_FILE:
+                    DownloadFile(instruction.getValue());
+                    break;
+                case UPDATE_FILE:
+                    UpdateFile(instruction.getValue());
+                    break;
+
+                case CLOSE_SERVER:
+                    break;
+
+                default: // NO_INSTRUCTION
+            }
+        }
+
+        // End of thread
+        System.out.println("HandleUserFunction thread has reached end.");
     }
 
 

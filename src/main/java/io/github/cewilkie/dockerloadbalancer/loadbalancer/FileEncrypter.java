@@ -7,10 +7,7 @@ import java.util.ArrayList;
 import static java.lang.Math.ceil;
 
 public class FileEncrypter {
-    private final String filePathToEncrypt;
-    private final String fileName;
-    private final int chunkSize;
-    private final long fileSize;
+
     private final static String key = "LettuceCheeseBaconTomato12.99";
 
     static byte[] EncryptBytes(byte[] _bytes) {
@@ -26,23 +23,29 @@ public class FileEncrypter {
         return encryptedBytes;
     }
 
+    /*
+    Encrypts and chunks the file into 250KB chunks
+    returns number of chunks created from a file
+     */
 
+    public static ArrayList<String> encryptFile(File _fileToEncrypt, String _destinationPath) throws IOException {
+        String filePathToEncrypt = _fileToEncrypt.getPath();
+        String fileName = _fileToEncrypt.getName();
+        long fileSize = _fileToEncrypt.length();
+        int chunkSize = 250000; // n bytes
+        int chunks = 0;
 
-    public FileEncrypter(java.io.File _fileToEncrypt) throws IOException {
-        filePathToEncrypt = _fileToEncrypt.getPath();
-        fileName = _fileToEncrypt.getName();
-        System.out.printf("%s %s\n", filePathToEncrypt, fileName);
-
-        // Retrieve FileSize and split into 4 chunks
-        fileSize = _fileToEncrypt.length();
-        chunkSize = (int)ceil(fileSize / 4.0);
+        ArrayList<String> fileChunks = new ArrayList<>();
 
         // Get input stream to read file contents into chunks
         FileInputStream fis = new FileInputStream(_fileToEncrypt);
 
-        for (int i = 0; i < 4; i++) {
+        while (fileSize > 0L) {
+            chunks++;
             // Create File for fileChunk
-            java.io.File fileChunk = new java.io.File("Encrypted/chunk" + (i+1) + ".en");
+            String chunkName = fileName + chunks + ".en";
+            fileChunks.add(chunkName);
+            File fileChunk = new File(_destinationPath + chunkName);
             fileChunk.createNewFile();
 
             // Encrypt Chunk
@@ -51,17 +54,21 @@ public class FileEncrypter {
             // Write Chunk
             FileOutputStream chunkWriter = new FileOutputStream(fileChunk);
             chunkWriter.write(encryptedBytes);
+
+            // next chunk?
+            fileSize -= chunkSize;
         }
 
+        return fileChunks;
     }
 
-    public java.io.File decryptFile() throws IOException {
+    public void decryptFile(String _sourcePath, String _fileName, String _destinationPath) throws IOException {
         ArrayList<byte[]> fileBytes = new ArrayList<>() {};
 
         // Retrieve all chunkBytes into fileBytes
         for (int i = 0; i < 4; i++) {
             // Read chunkBytes
-            FileInputStream fis = new FileInputStream(new java.io.File("Encrypted/chunk" + (i+1) + ".en"));
+            FileInputStream fis = new FileInputStream(_sourcePath + _fileName + (i+1) + ".en");
             byte[] chunkBytes = fis.readAllBytes();
 
             // Decrypt bytes
@@ -72,7 +79,7 @@ public class FileEncrypter {
         }
 
         // Create new file for decrypted bytes
-        File decryptedFile = new File("Encrypted/" + fileName);
+        File decryptedFile = new File(_destinationPath + _fileName);
         decryptedFile.createNewFile();
 
         // Write fileBytes into decrypted File
@@ -80,16 +87,5 @@ public class FileEncrypter {
         for (int i = 0; i < 4; i++) {
             decrFileWriter.write(fileBytes.get(i));
         }
-
-
-        return decryptedFile;
-    }
-
-
-
-
-    public static void main(String[] args) throws IOException {
-        FileEncrypter fe = new FileEncrypter(new java.io.File("Files/EncryptTestOriginal.pdf"));
-        File result = fe.decryptFile();
     }
 }

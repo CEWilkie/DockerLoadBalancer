@@ -49,7 +49,7 @@ public class SecondaryController {
             
         
             FXMLLoader loader = new FXMLLoader();
-            loader.setLocation(getClass().getResource("primary.fxml"));
+            loader.setLocation(getClass().getResource("login.fxml"));
             Parent root = loader.load();
             Scene scene = new Scene(root, 640, 480);
             secondaryStage.setScene(scene);
@@ -63,22 +63,22 @@ public class SecondaryController {
     }
 
     public void initialise(String[] credentials) {
-        userTextField.setText(credentials[0]);
-        DB myObj = new DB();
-        ObservableList<User> data;
-        try {
-            data = myObj.getDataFromTable();
-            TableColumn user = new TableColumn("User");
-        user.setCellValueFactory(
-        new PropertyValueFactory<>("user"));
-
-        TableColumn pass = new TableColumn("Pass");
-        pass.setCellValueFactory(
-            new PropertyValueFactory<>("pass"));
-        dataTableView.setItems(data);
-        dataTableView.getColumns().addAll(user, pass);
-        } catch (ClassNotFoundException ex) {
-            Logger.getLogger(SecondaryController.class.getName()).log(Level.SEVERE, null, ex);
-        }
+//        userTextField.setText(credentials[0]);
+//        DB myObj = new DB();
+//        ObservableList<User> data;
+//        try {
+//            data = myObj.getDataFromTable();
+//            TableColumn user = new TableColumn("User");
+//        user.setCellValueFactory(
+//        new PropertyValueFactory<>("user"));
+//
+//        TableColumn pass = new TableColumn("Pass");
+//        pass.setCellValueFactory(
+//            new PropertyValueFactory<>("pass"));
+//        dataTableView.setItems(data);
+//        dataTableView.getColumns().addAll(user, pass);
+//        } catch (ClassNotFoundException ex) {
+//            Logger.getLogger(SecondaryController.class.getName()).log(Level.SEVERE, null, ex);
+//        }
     }
 }

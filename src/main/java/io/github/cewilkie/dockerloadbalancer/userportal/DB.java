@@ -156,7 +156,7 @@ public class DB {
      * @brief get data from the Database method
      * @retunr results as ResultSet
      */
-    public ObservableList<User> getDataFromTable() throws ClassNotFoundException {
+    public ObservableList<User> getDataFromTable(String _tableName) throws ClassNotFoundException {
         ObservableList<User> result = FXCollections.observableArrayList();
         try {
             Class.forName("org.sqlite.JDBC");
@@ -273,32 +273,30 @@ public class DB {
 
     }
 
-//    public static void main(String[] args) throws InvalidKeySpecException {
-//        DB myObj = new DB();
-//        myObj.log("-------- Simple Tutorial on how to make JDBC connection to SQLite DB ------------");
-//        myObj.log("\n---------- Drop table ----------");
-//        myObj.delTable(myObj.getTableName());
-//        myObj.log("\n---------- Create table ----------");
-//        myObj.createTable(myObj.getTableName());
-//        myObj.log("\n---------- Adding Users ----------");
-//        myObj.addDataToDB("ntu-user", "12z34");
-//        myObj.addDataToDB("ntu-user2", "12yx4");
-//        myObj.addDataToDB("ntu-user3", "a1234");
-//        myObj.log("\n---------- get Data from the Table ----------");
-//        myObj.getDataFromTable(myObj.getTableName());
-//        myObj.log("\n---------- Validate users ----------");
-//        String[] users = new String[]{"ntu-user", "ntu-user", "ntu-user1"};
-//        String[] passwords = new String[]{"12z34", "1235", "1234"};
-//        String[] messages = new String[]{"VALID user and password",
-//            "VALID user and INVALID password", "INVALID user and VALID password"};
-//
-//        for (int i = 0; i < 3; i++) {
-//            System.out.println("Testing " + messages[i]);
-//            if (myObj.validateUser(users[i], passwords[i], myObj.getTableName())) {
-//                myObj.log("++++++++++VALID credentials!++++++++++++");
-//            } else {
-//                myObj.log("----------INVALID credentials!----------");
-//            }
-//        }
-//    }
+    public static void main(String[] args) throws InvalidKeySpecException, ClassNotFoundException {
+        DB myObj = new DB();
+        myObj.log("-------- Simple Tutorial on how to make JDBC connection to SQLite DB ------------");
+        myObj.log("\n---------- Create table ----------");
+        myObj.createTable(myObj.getTableName());
+        myObj.log("\n---------- Adding Users ----------");
+        myObj.addDataToDB("ntu-user", "12z34");
+        myObj.addDataToDB("ntu-user2", "12yx4");
+        myObj.addDataToDB("ntu-user3", "a1234");
+        myObj.log("\n---------- get Data from the Table ----------");
+        myObj.getDataFromTable(myObj.getTableName());
+        myObj.log("\n---------- Validate users ----------");
+        String[] users = new String[]{"ntu-user", "ntu-user", "ntu-user1"};
+        String[] passwords = new String[]{"12z34", "1235", "1234"};
+        String[] messages = new String[]{"VALID user and password",
+            "VALID user and INVALID password", "INVALID user and VALID password"};
+
+        for (int i = 0; i < 3; i++) {
+            System.out.println("Testing " + messages[i]);
+            if (myObj.validateUser(users[i], passwords[i])) {
+                myObj.log("++++++++++VALID credentials!++++++++++++");
+            } else {
+                myObj.log("----------INVALID credentials!----------");
+            }
+        }
+    }
 }
