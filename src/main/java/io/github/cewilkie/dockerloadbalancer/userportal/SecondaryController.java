@@ -46,7 +46,7 @@ public class SecondaryController {
         Stage secondaryStage = new Stage();
         Stage primaryStage = (Stage) secondaryButton.getScene().getWindow();
         try {
-            
+            // Return to Login page
         
             FXMLLoader loader = new FXMLLoader();
             loader.setLocation(getClass().getResource("login.fxml"));
@@ -63,22 +63,25 @@ public class SecondaryController {
     }
 
     public void initialise(String[] credentials) {
-//        userTextField.setText(credentials[0]);
-//        DB myObj = new DB();
-//        ObservableList<User> data;
-//        try {
-//            data = myObj.getDataFromTable();
-//            TableColumn user = new TableColumn("User");
-//        user.setCellValueFactory(
-//        new PropertyValueFactory<>("user"));
-//
-//        TableColumn pass = new TableColumn("Pass");
-//        pass.setCellValueFactory(
-//            new PropertyValueFactory<>("pass"));
-//        dataTableView.setItems(data);
-//        dataTableView.getColumns().addAll(user, pass);
-//        } catch (ClassNotFoundException ex) {
-//            Logger.getLogger(SecondaryController.class.getName()).log(Level.SEVERE, null, ex);
-//        }
+        // Username and Password
+        userTextField.setText(credentials[0]);
+        DB myObj = new DB();
+        ObservableList<User> data;
+        try {
+            data = myObj.getDataFromTable("Users");
+
+            // Create record for User, Password pair
+            TableColumn user = new TableColumn("User");
+            user.setCellValueFactory(new PropertyValueFactory<>("user"));
+            TableColumn pass = new TableColumn("Pass");
+            pass.setCellValueFactory(new PropertyValueFactory<>("pass"));
+
+            // Add record to table
+            // Populates table with all users and encrypted passwords
+            dataTableView.setItems(data);
+            dataTableView.getColumns().addAll(user, pass);
+        } catch (ClassNotFoundException ex) {
+            Logger.getLogger(SecondaryController.class.getName()).log(Level.SEVERE, null, ex);
+        }
     }
 }

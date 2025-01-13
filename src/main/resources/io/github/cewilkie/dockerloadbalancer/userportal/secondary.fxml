@@ -19,8 +19,6 @@
          <children>
             <Label text="Welcome" GridPane.halignment="CENTER" />
             <TextField fx:id="userTextField" GridPane.columnIndex="1" />
-            <Label text="Custom data" GridPane.rowIndex="1" />
-            <TextField fx:id="customTextField" GridPane.columnIndex="1" GridPane.rowIndex="1" />
          </children>
       </GridPane>
       <TableView fx:id="dataTableView" prefHeight="200.0" prefWidth="200.0" />

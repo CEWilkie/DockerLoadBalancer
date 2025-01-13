@@ -66,7 +66,6 @@ public class RegisterController {
         if(selectedFile!=null){
             fileText.setText((String)selectedFile.getCanonicalPath());
         }
-        
     }
 
     private void dialogue(String headerMsg, String contentMsg) {
@@ -88,17 +87,27 @@ public class RegisterController {
         try {
             FXMLLoader loader = new FXMLLoader();
             DB myObj = new DB();
+
+            // Register a new User with given username and password inputs
             if (passPasswordField.getText().equals(rePassPasswordField.getText())) {
                 myObj.addDataToDB(userTextField.getText(), passPasswordField.getText());
+
+                // Inform user
                 dialogue("Adding information to the database", "Successful!");
+
                 String[] credentials = {userTextField.getText(), passPasswordField.getText()};
+
+                // update users table
                 loader.setLocation(getClass().getResource("secondary.fxml"));
                 Parent root = loader.load();
                 Scene scene = new Scene(root, 640, 480);
                 secondaryStage.setScene(scene);
+
+                // Open to user page
                 SecondaryController controller = loader.getController();
                 secondaryStage.setTitle("Show users");
                 controller.initialise(credentials);
+
                 String msg = "some data sent from Register Controller";
                 secondaryStage.setUserData(msg);
             } else {
@@ -121,6 +130,7 @@ public class RegisterController {
         Stage secondaryStage = new Stage();
         Stage primaryStage = (Stage) backLoginBtn.getScene().getWindow();
         try {
+            // return to Login Page
             FXMLLoader loader = new FXMLLoader();
             loader.setLocation(getClass().getResource("login.fxml"));
             Parent root = loader.load();

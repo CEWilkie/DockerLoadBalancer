@@ -286,7 +286,7 @@ public class LoadBalancer {
         // Create task for each of the chunks to be processed
         for (String fileChunkName : fileChunkNames) {
             Task fileTask = new Task(UserFunctions.UPLOAD_FILE, fileChunkName,
-                    taskTimeRandom.nextInt(30, 90));
+                    taskTimeRandom.nextInt(60) + 30);
 
             // assigns task to the least busy fileServer initially
             // this may change later should the fileServer be overwhelmed

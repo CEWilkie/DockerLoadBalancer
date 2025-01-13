@@ -30,15 +30,20 @@ public class LoginController {
     private void registerBtnHandler(ActionEvent event) {
         Stage secondaryStage = new Stage();
         Stage primaryStage = (Stage) registerBtn.getScene().getWindow();
-        DB myObj = new DB();
+
         try {
+            // load user registry window
             FXMLLoader loader = new FXMLLoader();
             loader.setLocation(getClass().getResource("register.fxml"));
             Parent root = loader.load();
+
+            // setup user registry window
             Scene scene = new Scene(root, 640, 480);
             secondaryStage.setScene(scene);
             secondaryStage.setTitle("Register a new User");
             secondaryStage.show();
+
+            // close current window
             primaryStage.close();
         } catch (Exception e) {
             e.printStackTrace();
