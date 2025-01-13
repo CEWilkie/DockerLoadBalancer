@@ -6,7 +6,6 @@ import java.util.Random;
 public class Task {
     long processingTime; // measure in ms ranging from 30-60 seconds
     long startTime = 0;
-    boolean taskCompleted = false;
     FileServer server;
 
     final LoadBalancer.UserFunctions instruction;
@@ -34,16 +33,18 @@ public class Task {
         }
     }
 
-    void StartTask(FileServer _serverResource) {
+    void StartTask() {
         startTime = System.currentTimeMillis();
-        server = _serverResource;
+        server.markBusy(true);
     }
 
-    void ProcessTask() {
-        processingTime -= System.currentTimeMillis() - startTime;
+    void ProcessTask(float _proportion) {
+        processingTime -= (long) ((System.currentTimeMillis() - startTime) * _proportion);
 
-        if (TaskComplete())
+        if (TaskComplete()) {
+            server.markBusy(false);
             AssignFileServer(null);
+        }
     }
 
     boolean TaskComplete() {

@@ -6,6 +6,8 @@ import java.io.*;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.util.ArrayList;
+import java.util.LinkedList;
+import java.util.Queue;
 import java.util.Random;
 
 /*
@@ -43,9 +45,17 @@ public class LoadBalancer {
 
     // Tasks
     Random taskTimeRandom = new Random();
-    ArrayList<Task> waitingTasks = new ArrayList<>();
+    Task currentTask = null;
+    final ArrayList<Task> waitingTasks = new ArrayList<>();
     ArrayList<Task> processingTasks = new ArrayList<>();
+    Queue<Task> processingQueue = new LinkedList<>();
     ArrayList<Task> completedTasks = new ArrayList<>();
+
+    SchedulingAlgorithm currentAlgorithm = SchedulingAlgorithm.ROUND_ROBIN;
+    public enum SchedulingAlgorithm {
+        ROUND_ROBIN, FCFS, SHORTEST_FIRST,
+    }
+
 
     private void AwaitUserConnection() throws IOException {
         user = serverSocket.accept();
@@ -90,20 +100,55 @@ public class LoadBalancer {
         // Now process tasks
         boolean running = true;
         while (running) {
-            // Move task out of waiting if resource is free
-            for (var task : waitingTasks) {
-                // Determine priority task
+            // Sort tasks by priority
+            // ...
+
+            // Move task out of waiting if fileServer for the task is not currently busy
+            synchronized (waitingTasks) {
+                for (var task : waitingTasks) {
+                    if (!task.server.isBusy()) {
+                        processingTasks.add(task);
+                        processingQueue.add(task);
+                        task.server.markBusy(true);
+                    }
+                }
+
+                waitingTasks.removeAll(processingTasks);
             }
 
 
-            // Process Tasks
-            for (var task : processingTasks) {
+            // Process Tasks, method of processing depends on current scheduling algorithm
+            switch (currentAlgorithm) {
+                case ROUND_ROBIN:
+                    ProcessRoundRobin();
+                    break;
 
+                case FCFS:
+                    ProcessFCFS();
+                    break;
+
+                case SHORTEST_FIRST:
+                    ProcessShortestJob();
+                    break;
             }
 
+            // Finalise the processed task and drop from completedTasks list
+            for (var task : completedTasks) {
+                switch (task.instruction) {
+                    case UPLOAD_FILE:
+                        FinaliseUploadTask(task);
+                        break;
 
-            // Finalise
+                    case DOWNLOAD_FILE:
+                        FinaliseDownloadTask(task);
+                        break;
 
+                    case UPDATE_FILE:
+                        FinaliseUpdateTask(task);
+                        break;
+                }
+            }
+            completedTasks.clear();
 
 
         }
@@ -114,13 +159,88 @@ public class LoadBalancer {
             userFunctionThread.join();
             serverSocket.close();
         }
-        catch (IOException e) {
-            // Close failed somehow
-        }
-        catch (InterruptedException e) {
-            System.out.printf("Failed to close thread properly. %s\n", e.getMessage());
+        catch (IOException | InterruptedException e) {
+            // Join or Close failed somehow
+            System.out.printf("Failed to end thread properly. %s\n", e.getMessage());
         }
     }
+
+
+
+
+    /*
+    SCHEDULING ALGORITHMS
+     */
+
+    public void ProcessRoundRobin() {
+        if (processingTasks.isEmpty()) return; // no tasks
+
+        // Suggest a time difference of 17ms since task last processed. This amount of time is then split amongst
+        // each ongoing task proportionally. Hence for 3 tasks, each task would be processed for ~6ms
+        float proportion = 1.0f / processingTasks.size();
+
+        for (var task : processingTasks) {
+            if (task.startTime == 0) task.StartTask();
+
+            // Process until complete -> move into completedTasks
+            task.ProcessTask(proportion);
+            if (task.TaskComplete()) {
+                completedTasks.add(task);
+            }
+        }
+
+        processingQueue.removeAll(completedTasks);
+        processingTasks.removeAll(completedTasks);
+    }
+
+    public void ProcessFCFS() {
+        // fully process task before moving onto the next one
+        Task workingTask = processingQueue.peek();
+        if (workingTask == null) return; // no tasks yet
+
+        if (workingTask.startTime == 0) workingTask.StartTask();
+
+        // Proportion remains as 1 as work time is solely upon singular task
+        workingTask.ProcessTask(1);
+
+        // Task complete, move into completedList and remove from processingQueue/List
+        if (workingTask.TaskComplete()) {
+            completedTasks.add(workingTask);
+            processingTasks.remove(workingTask);
+            processingQueue.remove(workingTask);
+        }
+    }
+
+    public void ProcessShortestJob() {
+        if (processingTasks.isEmpty()) return; // no tasks
+
+        // if there is no currentTask, set to the shortest task in processing queue
+        if (currentTask == null) {
+            // Determine shortest task and set as currentTask
+            Task shortestTask = processingTasks.get(0);
+            for (var task : processingTasks) {
+                if (task.processingTime < shortestTask.processingTime)
+                    shortestTask = task;
+            }
+
+            // new currentTask
+            currentTask = shortestTask;
+        }
+
+        // Process currentTask, proportion remains as 1 as whole processing time goes to singular task
+        if (currentTask.startTime == 0) currentTask.StartTask();
+        currentTask.ProcessTask(1.0f);
+
+        if (currentTask.TaskComplete()) {
+            completedTasks.add(currentTask);
+            processingTasks.remove(currentTask);
+            currentTask = null;
+        }
+    }
+
+
+
+
 
     private Instruction GetInstruction() {
         // default to no instruction
@@ -148,7 +268,7 @@ public class LoadBalancer {
         return result;
     }
 
-    private void UploadFile(String _fileName) {
+    private void CreateUploadTasks(String _fileName) {
         // Read the file from Waiting directory. This file should be scp'd into the container before making an
         // instruction
 
@@ -181,19 +301,38 @@ public class LoadBalancer {
             }
 
             // Add task to waiting queue
-            fileTask.AssignFileServer(leastBusy);
-            waitingTasks.add(fileTask);
+            synchronized (waitingTasks) {
+                fileTask.AssignFileServer(leastBusy);
+                waitingTasks.add(fileTask);
+            }
         }
     }
 
-    private void DownloadFile(String _fileName) {
+    private void FinaliseUploadTask(Task _task) {
+        // scps the encrypted fileChunk into the destination fileContainer
+
 
     }
 
-    private void UpdateFile(String _fileName) {
+    private void CreateDownloadTasks(String _fileName) {
+        // Retrieve the file's chunks + fileServer locations from sql database
+
+
+
+        // Create tasks for each chunk
+    }
+
+    private void FinaliseDownloadTask(Task _task) {
+
+    }
+
+    private void CreateUpdateTasks(String _fileName) {
         // TODO: UpdateFile
     }
 
+    private void FinaliseUpdateTask(Task _task) {
+
+    }
 
     /*
     Thread Two, awaits user's instructions and creates tasks from them.
@@ -207,16 +346,17 @@ public class LoadBalancer {
             Instruction instruction = GetInstruction();
             switch (instruction.getKey()) {
                 case UPLOAD_FILE:
-                    UploadFile(instruction.getValue());
+                    CreateUploadTasks(instruction.getValue());
                     break;
                 case DOWNLOAD_FILE:
-                    DownloadFile(instruction.getValue());
+                    CreateDownloadTasks(instruction.getValue());
                     break;
                 case UPDATE_FILE:
-                    UpdateFile(instruction.getValue());
+                    CreateUpdateTasks(instruction.getValue());
                     break;
 
                 case CLOSE_SERVER:
+                    running = false;
                     break;
 
                 default: // NO_INSTRUCTION

@@ -22,6 +22,13 @@ public class FileServer {
 
     }
 
+    public void markBusy(boolean _busy) {
+        busy = _busy;
+    }
+
+    public boolean isBusy() {
+        return busy;
+    }
 
     // +1 to add, -1 to remove
     public void updateRequests(int _val, long _taskMS) {
