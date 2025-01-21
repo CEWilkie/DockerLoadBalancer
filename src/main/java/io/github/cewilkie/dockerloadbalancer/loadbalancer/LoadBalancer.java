@@ -1,6 +1,6 @@
 package io.github.cewilkie.dockerloadbalancer.loadbalancer;
 
-import javafx.util.Pair;
+import io.github.cewilkie.dockerloadbalancer.userportal.User;
 
 import java.io.*;
 import java.net.ServerSocket;
@@ -16,9 +16,21 @@ recieves user function + argument string
  */
 
 
-class Instruction extends Pair<LoadBalancer.UserFunctions, String> {
-    public Instruction(LoadBalancer.UserFunctions _userFunction, String _s) {
-        super(_userFunction, _s);
+class Instruction {
+    public LoadBalancer.UserFunctions function;
+    public int userID;
+    public String fileName;
+
+    public Instruction(LoadBalancer.UserFunctions _userFunction, int _userID, String _fileName) {
+        function = _userFunction;
+        userID = _userID;
+        fileName = _fileName;
+    }
+
+    public Instruction() {
+        function = LoadBalancer.UserFunctions.NO_INSTRUCTION;
+        userID = -1;
+        fileName = "";
     }
 }
 
@@ -26,9 +38,10 @@ public class LoadBalancer {
     // Server
     public static final int port = 6969;
     private ServerSocket serverSocket;
+    private MySQLDB mySQLDB = new MySQLDB("logFile.txt");
 
     // User
-    private Socket user;
+    private Socket userSocket;
     private BufferedReader userInputStream;
     private UserFunctions currentInstruction = UserFunctions.NO_INSTRUCTION;
     public enum UserFunctions {
@@ -58,10 +71,10 @@ public class LoadBalancer {
 
 
     private void AwaitUserConnection() throws IOException {
-        user = serverSocket.accept();
-        System.out.printf("User Connected via port %d\n", user.getPort());
+        userSocket = serverSocket.accept();
+        System.out.printf("User Connected via port %d\n", userSocket.getPort());
 
-        InputStream input = user.getInputStream();
+        InputStream input = userSocket.getInputStream();
         userInputStream = new BufferedReader(new InputStreamReader(input));
     }
 
@@ -244,21 +257,22 @@ public class LoadBalancer {
 
     private Instruction GetInstruction() {
         // default to no instruction
-        Instruction result = new Instruction(UserFunctions.NO_INSTRUCTION, "");
+        Instruction result = new Instruction();
 
         try {
             // receive incoming instruction arguments from user and split
-            // second argument should be a filename
+            // second argument should be a userID, third a fileName
             String instructionStr = userInputStream.readLine();
-            String[] instructionArgs = instructionStr.split(" ", 2);
+            String[] instructionArgs = instructionStr.split(" ", 3);
 
             // Convert first argument into instruction code
             UserFunctions instruction = UserFunctions.values()[Integer.parseInt(instructionArgs[0])];
 
             if (instructionArgs.length > 1)
-                result = new Instruction(instruction, instructionArgs[1]);
-            else
-                result = new Instruction(instruction, "");
+                result = new Instruction(instruction, Integer.parseInt(instructionArgs[1]),
+                        instructionArgs[2]);
+            else // bad instruction
+                result = new Instruction();
         }
         catch (IOException e) {
             // failed to read line, default to no instruction
@@ -268,7 +282,7 @@ public class LoadBalancer {
         return result;
     }
 
-    private void CreateUploadTasks(String _fileName) {
+    private void CreateUploadTasks(Instruction _instruction) {
         // Read the file from Waiting directory. This file should be scp'd into the container before making an
         // instruction
 
@@ -276,7 +290,7 @@ public class LoadBalancer {
 
         try {
             // Encrypts and splits file into 4 chunks
-            File fileToEncrypt = new File("loadBalancerLocal/Waiting/" + _fileName);
+            File fileToEncrypt = new File("loadBalancerLocal/Waiting/" + _instruction.fileName);
             fileChunkNames = FileEncrypter.encryptFile(fileToEncrypt, "loadBalancerLocal/Waiting/");
         }
         catch (Exception e) {
@@ -285,8 +299,8 @@ public class LoadBalancer {
 
         // Create task for each of the chunks to be processed
         for (String fileChunkName : fileChunkNames) {
-            Task fileTask = new Task(UserFunctions.UPLOAD_FILE, fileChunkName,
-                    taskTimeRandom.nextInt(60) + 30);
+            Task fileTask = new Task(UserFunctions.UPLOAD_FILE, _instruction.userID , _instruction.fileName,
+                    fileChunkName, taskTimeRandom.nextInt(60) + 30);
 
             // assigns task to the least busy fileServer initially
             // this may change later should the fileServer be overwhelmed
@@ -309,12 +323,14 @@ public class LoadBalancer {
     }
 
     private void FinaliseUploadTask(Task _task) {
-        // scps the encrypted fileChunk into the destination fileContainer
+        // Ensure chunk locations are recorded in database
+        mySQLDB.UploadFile(_task.userID, _task.originalFileName, _task.server.getContainerID());
 
+        // scps the encrypted fileChunk into the destination fileContainer
 
     }
 
-    private void CreateDownloadTasks(String _fileName) {
+    private void CreateDownloadTasks(Instruction _instruction) {
         // Retrieve the file's chunks + fileServer locations from sql database
 
 
@@ -326,7 +342,7 @@ public class LoadBalancer {
 
     }
 
-    private void CreateUpdateTasks(String _fileName) {
+    private void CreateUpdateTasks(Instruction _instruction) {
         // TODO: UpdateFile
     }
 
@@ -344,15 +360,15 @@ public class LoadBalancer {
         while (running) {
             // retrieve user instruction
             Instruction instruction = GetInstruction();
-            switch (instruction.getKey()) {
+            switch (instruction.function) {
                 case UPLOAD_FILE:
-                    CreateUploadTasks(instruction.getValue());
+                    CreateUploadTasks(instruction);
                     break;
                 case DOWNLOAD_FILE:
-                    CreateDownloadTasks(instruction.getValue());
+                    CreateDownloadTasks(instruction);
                     break;
                 case UPDATE_FILE:
-                    CreateUpdateTasks(instruction.getValue());
+                    CreateUpdateTasks(instruction);
                     break;
 
                 case CLOSE_SERVER:

@@ -7,12 +7,17 @@ public class Task {
     long processingTime; // measure in ms ranging from 30-60 seconds
     long startTime = 0;
     FileServer server;
+    public int userID;
+    public String originalFileName;
 
     final LoadBalancer.UserFunctions instruction;
     final String fileName;
 
-    Task(LoadBalancer.UserFunctions _instructionCode, String _fileName, long _processingTime) {
+    Task(LoadBalancer.UserFunctions _instructionCode, int _userID, String _originalFileName, String _fileName,
+         long _processingTime) {
         instruction = _instructionCode;
+        userID = _userID;
+        originalFileName = _originalFileName;
         fileName = _fileName;
         processingTime = _processingTime * 1000; // seconds -> milliseconds
     }

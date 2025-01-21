@@ -4,12 +4,13 @@ import java.net.Socket;
 import java.net.ServerSocket;
 
 public class FileServer {
+    private int containerID = 0;
     private int incomingRequests = 0;
     private long incomingTaskTime = 0;
     private boolean busy = false;
 
-    public FileServer(int socket) {
-        // Connects to fileContainer
+    public FileServer(int _containerID) {
+        containerID = _containerID;
     }
 
     // scp's files from loadbalancer into the fileContainers
@@ -39,10 +40,8 @@ public class FileServer {
             incomingRequests = 0;
     }
 
-    public int getIncomingRequests() {
-        return incomingRequests;
-    }
-
+    public int getContainerID() { return containerID; }
+    public int getIncomingRequests() { return incomingRequests; }
     public long getIncomingTaskTime() {
         return incomingTaskTime;
     }

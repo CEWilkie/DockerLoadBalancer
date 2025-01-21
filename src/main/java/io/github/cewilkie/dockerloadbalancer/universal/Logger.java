@@ -1,7 +1,6 @@
 package io.github.cewilkie.dockerloadbalancer.universal;
 
 import java.io.*;
-import java.nio.file.StandardOpenOption;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
@@ -51,6 +50,11 @@ public class Logger {
         } catch (IOException e) {
             System.out.printf("Logger Failed to Log? %s\n", e.getMessage());
         }
+    }
+
+    public void log(String _message, Object... args) {
+        _message = String.format(_message, args);
+        log (new String[]{_message});
     }
 
     private void logFileless(String[] _messages) {

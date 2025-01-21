@@ -11,4 +11,6 @@ module io.github.cewilkie.dockerloadbalancer {
     opens io.github.cewilkie.dockerloadbalancer.loadbalancer to javafx.fxml;
     exports io.github.cewilkie.dockerloadbalancer.userportal;
     opens io.github.cewilkie.dockerloadbalancer.userportal to javafx.fxml;
+    exports io.github.cewilkie.dockerloadbalancer.universal;
+    opens io.github.cewilkie.dockerloadbalancer.universal to javafx.fxml;
 }

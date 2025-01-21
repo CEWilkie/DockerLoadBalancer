@@ -86,7 +86,7 @@ public class RegisterController {
 
         try {
             FXMLLoader loader = new FXMLLoader();
-            DB myObj = new DB();
+            sqliteDB myObj = new sqliteDB();
 
             // Register a new User with given username and password inputs
             if (passPasswordField.getText().equals(rePassPasswordField.getText())) {

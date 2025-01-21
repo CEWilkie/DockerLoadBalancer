@@ -32,7 +32,7 @@ public class FileEncrypter {
         String filePathToEncrypt = _fileToEncrypt.getPath();
         String fileName = _fileToEncrypt.getName();
         long fileSize = _fileToEncrypt.length();
-        int chunkSize = 250000; // n bytes
+        int chunkSize = 25000; // n bytes
         int chunks = 0;
 
         ArrayList<String> fileChunks = new ArrayList<>();

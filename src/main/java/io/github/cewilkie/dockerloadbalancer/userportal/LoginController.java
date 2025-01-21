@@ -68,9 +68,11 @@ public class LoginController {
         Stage secondaryStage = new Stage();
         Stage primaryStage = (Stage) registerBtn.getScene().getWindow();
         try {
-            DB myObj = new DB();
+            sqliteDB myObj = new sqliteDB();
             String[] credentials = {userTextField.getText(), passPasswordField.getText()};
-            if(myObj.validateUser(userTextField.getText(), passPasswordField.getText())){
+
+            User user = User.attemptLogin(credentials[0], credentials[1]);
+            if(user != null) {
                 FXMLLoader loader = new FXMLLoader();
                 loader.setLocation(getClass().getResource("secondary.fxml"));
                 Parent root = loader.load();
