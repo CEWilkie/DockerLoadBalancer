@@ -1,24 +1,22 @@
 package io.github.cewilkie.dockerloadbalancer.loadbalancer;
 
-import java.sql.Time;
-import java.util.Random;
-
 public class Task {
     long processingTime; // measure in ms ranging from 30-60 seconds
     long startTime = 0;
+    final LoadBalancer.UserFunctions instruction;
     FileServer server;
+
     public int userID;
     public String originalFileName;
+    final String chunkName;
+    public int chunkIndex;
 
-    final LoadBalancer.UserFunctions instruction;
-    final String fileName;
-
-    Task(LoadBalancer.UserFunctions _instructionCode, int _userID, String _originalFileName, String _fileName,
+    Task(LoadBalancer.UserFunctions _instructionCode, int _userID, String _originalFileName, String _chunkName,
          long _processingTime) {
         instruction = _instructionCode;
         userID = _userID;
         originalFileName = _originalFileName;
-        fileName = _fileName;
+        chunkName = _chunkName;
         processingTime = _processingTime * 1000; // seconds -> milliseconds
     }
 

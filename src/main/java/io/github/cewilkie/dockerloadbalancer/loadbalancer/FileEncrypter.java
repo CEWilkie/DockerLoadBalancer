@@ -28,7 +28,7 @@ public class FileEncrypter {
     returns number of chunks created from a file
      */
 
-    public static ArrayList<String> encryptFile(File _fileToEncrypt, String _destinationPath) throws IOException {
+    public static ArrayList<String> encryptFile(File _fileToEncrypt, String _prefix) throws IOException {
         String filePathToEncrypt = _fileToEncrypt.getPath();
         String fileName = _fileToEncrypt.getName();
         long fileSize = _fileToEncrypt.length();
@@ -43,9 +43,10 @@ public class FileEncrypter {
         while (fileSize > 0L) {
             chunks++;
             // Create File for fileChunk
+            // format: [userID]_[fileOriginalName][chunkNumber].en
             String chunkName = fileName + chunks + ".en";
             fileChunks.add(chunkName);
-            File fileChunk = new File(_destinationPath + chunkName);
+            File fileChunk = new File(_prefix + "_" + chunkName);
             fileChunk.createNewFile();
 
             // Encrypt Chunk
@@ -62,30 +63,41 @@ public class FileEncrypter {
         return fileChunks;
     }
 
-    public void decryptFile(String _sourcePath, String _fileName, String _destinationPath) throws IOException {
+    public static String decryptFile(String _prefix, String _fileName, String _extension, int _numChunks) {
         ArrayList<byte[]> fileBytes = new ArrayList<>() {};
 
         // Retrieve all chunkBytes into fileBytes
-        for (int i = 0; i < 4; i++) {
-            // Read chunkBytes
-            FileInputStream fis = new FileInputStream(_sourcePath + _fileName + (i+1) + ".en");
-            byte[] chunkBytes = fis.readAllBytes();
+        for (int i = 0; i < _numChunks; i++) {
+            // Read chunkBytes of files [userID]_[fileOriginalName][chunkNumber].type
+            String chunkName = _prefix + "_" + _fileName + i + ".en";
+            try (FileInputStream fis = new FileInputStream(chunkName)) {
+                byte[] chunkBytes = fis.readAllBytes();
 
-            // Decrypt bytes
-            chunkBytes = EncryptBytes(chunkBytes);
+                // Decrypt bytes
+                chunkBytes = EncryptBytes(chunkBytes);
 
-            // Add decrypted bytes to fileBytes
-            fileBytes.add(chunkBytes);
+                // Add decrypted bytes to fileBytes
+                fileBytes.add(chunkBytes);
+            } catch (IOException e) {
+                return "";
+            }
         }
 
         // Create new file for decrypted bytes
-        File decryptedFile = new File(_destinationPath + _fileName);
-        decryptedFile.createNewFile();
+        String composedFileName = _prefix + "_" + _fileName + "." + _extension;
+        File decryptedFile = new File(composedFileName);
+        try {
+            decryptedFile.createNewFile();
 
-        // Write fileBytes into decrypted File
-        FileOutputStream decrFileWriter = new FileOutputStream(decryptedFile);
-        for (int i = 0; i < 4; i++) {
-            decrFileWriter.write(fileBytes.get(i));
+            // Write fileBytes into decrypted File
+            FileOutputStream decrFileWriter = new FileOutputStream(decryptedFile);
+            for (int i = 0; i < 4; i++) {
+                decrFileWriter.write(fileBytes.get(i));
+            }
+        } catch (IOException e) {
+            return "";
         }
+
+        return composedFileName;
     }
 }
