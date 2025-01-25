@@ -43,9 +43,9 @@ public class MySQLDB {
 
         try {
             // DriverManager: The basic service for managing a set of JDBC drivers.
-            // connection = DriverManager.getConnection("jdbc:mysql://databaseContainer1/"+dataBaseName+"?useSSL=false", userName, password);
             DriverManager.setLoginTimeout(5);
-            connection = DriverManager.getConnection("jdbc:mysql://localhost:4847/"+databaseName+"?useSSL=false", userName, password);
+            connection = DriverManager.getConnection("jdbc:mysql://databaseContainer1/"+databaseName+"?useSSL=false", userName, password);
+//            connection = DriverManager.getConnection("jdbc:mysql://localhost:4847/"+databaseName+"?useSSL=false", userName, password);
             if (connection != null) {
                 logger.log("Database Connection Successful");
             } else {

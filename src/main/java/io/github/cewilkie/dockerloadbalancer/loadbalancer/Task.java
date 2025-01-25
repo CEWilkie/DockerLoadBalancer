@@ -3,6 +3,7 @@ package io.github.cewilkie.dockerloadbalancer.loadbalancer;
 public class Task {
     // FileServer
     long processingTime; // measure in ms ranging from 30-60 seconds
+    long originalTime;
     long startTime = 0;
     FileServer server;
 
@@ -15,6 +16,7 @@ public class Task {
         instruction = _instruction;
         chunkName = _chunkName;
         processingTime = _processingTime * 1000; // seconds -> milliseconds
+        originalTime = processingTime;
     }
 
     void AssignFileServer(FileServer _fileServer) {
@@ -23,13 +25,13 @@ public class Task {
 
         if (server != null) {
             // Remove 1 incoming request from current assigned server
-            server.updateRequests(-1, -processingTime);
+            server.updateRequests(-1, -originalTime);
         }
 
         // Give new assigned server with +1 request
         server = _fileServer;
         if (server != null){
-            server.updateRequests(+1, processingTime);
+            server.updateRequests(+1, originalTime);
         }
     }
 

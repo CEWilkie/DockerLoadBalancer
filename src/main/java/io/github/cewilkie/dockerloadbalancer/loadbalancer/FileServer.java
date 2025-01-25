@@ -8,19 +8,9 @@ public class FileServer {
     private int incomingRequests = 0;
     private long incomingTaskTime = 0;
     private boolean busy = false;
-
+    
     public FileServer(int _containerID) {
         containerID = _containerID;
-    }
-
-    // scp's files from loadbalancer into the fileContainers
-    public void uploadFile() {
-
-    }
-
-    // scp's files from the fileContainer into the loadbalancer
-    public void downloadFile() {
-
     }
 
     public void markBusy(boolean _busy) {
@@ -42,8 +32,6 @@ public class FileServer {
 
     public int getContainerID() { return containerID; }
     public int getIncomingRequests() { return incomingRequests; }
-    public long getIncomingTaskTime() {
-        return incomingTaskTime;
-    }
+    public long getIncomingTaskTime() { return incomingTaskTime; }
 
 }
