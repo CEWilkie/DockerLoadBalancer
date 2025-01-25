@@ -1,21 +1,18 @@
 package io.github.cewilkie.dockerloadbalancer.loadbalancer;
 
 public class Task {
+    // FileServer
     long processingTime; // measure in ms ranging from 30-60 seconds
     long startTime = 0;
-    final LoadBalancer.UserFunctions instruction;
     FileServer server;
 
-    public int userID;
-    public String originalFileName;
+    // Actual Task instruction
+    Instruction instruction;
     final String chunkName;
     public int chunkIndex;
 
-    Task(LoadBalancer.UserFunctions _instructionCode, int _userID, String _originalFileName, String _chunkName,
-         long _processingTime) {
-        instruction = _instructionCode;
-        userID = _userID;
-        originalFileName = _originalFileName;
+    Task(Instruction _instruction, String _chunkName, long _processingTime) {
+        instruction = _instruction;
         chunkName = _chunkName;
         processingTime = _processingTime * 1000; // seconds -> milliseconds
     }
@@ -53,4 +50,5 @@ public class Task {
     boolean TaskComplete() {
         return processingTime <= 0;
     }
+    String getFullFileName() { return instruction.fileName + instruction.extension; }
 }

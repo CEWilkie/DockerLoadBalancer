@@ -23,7 +23,7 @@ public class User {
     static Logger logger;
     static {
         try {
-            logger = new Logger("logFile.txt");
+            logger = new Logger(".logFile.txt");
         } catch (FileNotFoundException e) {
             System.out.printf("Failed to initialise static User Logger: %s\n", e.getMessage());
         }

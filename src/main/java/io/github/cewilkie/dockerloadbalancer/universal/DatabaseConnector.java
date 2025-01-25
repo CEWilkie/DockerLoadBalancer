@@ -7,9 +7,9 @@ public class DatabaseConnector {
     static Logger logger;
     static {
         try {
-            logger = new Logger("logFile.txt");
+            logger = new Logger(".logFile.txt");
         } catch (FileNotFoundException e) {
-            System.out.printf("Failed to create Logger for logFile.txt %s", e.getMessage());
+            System.out.printf("Failed to create Logger for .logFile.txt %s", e.getMessage());
         }
     }
 

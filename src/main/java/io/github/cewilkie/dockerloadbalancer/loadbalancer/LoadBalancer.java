@@ -19,11 +19,13 @@ class Instruction {
     public LoadBalancer.UserFunctions function;
     public int userID;
     public String fileName;
+    public String extension;
 
     public Instruction(LoadBalancer.UserFunctions _userFunction, int _userID, String _fileName, String _extension) {
         function = _userFunction;
         userID = _userID;
         fileName = _fileName;
+        extension = _extension;
     }
 
     public Instruction() {
@@ -74,8 +76,6 @@ public class LoadBalancer {
 
     private void AwaitUserConnection() throws IOException {
         userSocket = serverSocket.accept();
-        System.out.printf("User Connected via port %d\n", userSocket.getPort());
-
         InputStream input = userSocket.getInputStream();
         userInputStream = new BufferedReader(new InputStreamReader(input));
     }
@@ -87,7 +87,6 @@ public class LoadBalancer {
     public LoadBalancer() {
         try {
             serverSocket = new ServerSocket(port);
-            System.out.printf("Server Listening via port %d\n", port);
 
             // Await for user portal connection
             AwaitUserConnection();
@@ -150,7 +149,7 @@ public class LoadBalancer {
 
             // Finalise the processed task and drop from completedTasks list
             for (Task task : completedTasks) {
-                switch (task.instruction) {
+                switch (task.instruction.function) {
                     case UPLOAD_FILE:
                         FinaliseUploadTask(task);
                         break;
@@ -316,6 +315,7 @@ public class LoadBalancer {
             System.out.printf("Failed to read input: %s\n", e.getMessage());
         }
 
+        logger.log("Recieved Instruction: %d %d %s", result.function, result.userID, result.fileName + result.extension);
         return result;
     }
 
@@ -334,8 +334,8 @@ public class LoadBalancer {
 
         // Create task for each of the chunks to be processed
         for (String fileChunkName : fileChunkNames) {
-            Task fileTask = new Task(UserFunctions.UPLOAD_FILE, _instruction.userID , _instruction.fileName,
-                    fileChunkName, taskTimeRandom.nextInt(60) + 30);
+            long processingTime = taskTimeRandom.nextInt(60) + 30;
+            Task fileTask = new Task(_instruction, fileChunkName, processingTime);
 
             addToLeastBusyContainer(fileTask);
         }
@@ -343,7 +343,7 @@ public class LoadBalancer {
 
     private void FinaliseUploadTask(Task _task) {
         // Ensure chunk locations are recorded in database
-        mySQLDB.UploadFileChunk(_task.userID, _task.originalFileName, _task.server.getContainerID(),
+        mySQLDB.UploadFileChunk(_task.instruction.userID, _task.getFullFileName(), _task.server.getContainerID(),
                 _task.chunkIndex);
 
         // Set command to scp
@@ -380,7 +380,7 @@ public class LoadBalancer {
 
     private void CreateDownloadTasks(Instruction _instruction) {
         // Retrieve the file's chunks + fileServer locations from sql database
-        ResultSet chunks = mySQLDB.retrieveFileChunks(_instruction.userID, _instruction.fileName);
+        ResultSet chunks = mySQLDB.retrieveFileChunks(_instruction.userID, _instruction.fileName + _instruction.extension);
 
         List<DownloadTask> downloadTasks = new ArrayList<>();
         List<Integer> containerIDs = new ArrayList<>();
@@ -390,11 +390,9 @@ public class LoadBalancer {
             while (chunks.next()) {
                 int container = chunks.getInt("container");
                 int index = chunks.getInt("chunkIndex");
-
+                long processingTime = taskTimeRandom.nextInt(60) + 30;
                 String chunkName = _instruction.userID + "_" + _instruction.fileName + index + ".en";
-
-                DownloadTask newTask = new DownloadTask(UserFunctions.DOWNLOAD_FILE, _instruction.userID,
-                        _instruction.fileName, chunkName, taskTimeRandom.nextInt(60) + 30);
+                DownloadTask newTask = new DownloadTask(_instruction, chunkName, processingTime);
 
                 downloadTasks.add(newTask);
                 containerIDs.add(container);
@@ -436,10 +434,10 @@ public class LoadBalancer {
         }
 
         // Merge into file of format [userID]_[fileOriginalName][chunkNumber].type
-        String fileName = FileEncrypter.decryptFile(Integer.toString(_task.userID), _task.originalFileName,
-                _task.fileExtension, _task.getNumChunks());
+        String fileName = FileEncrypter.decryptFile(Integer.toString(_task.instruction.userID),
+                _task.instruction.fileName, _task.instruction.extension, _task.getNumChunks());
         if (fileName.isEmpty()) {
-            logger.log("Failed to combine fileChunks for file: %s.", _task.originalFileName);
+            logger.log("Failed to combine fileChunks for file: %s.", _task.instruction.fileName);
             return;
         }
 
@@ -471,7 +469,7 @@ public class LoadBalancer {
                     _task.server.getContainerID(), e.getMessage());
         }
 
-        logger.log("Completed Task: Retrieve user file %s", _task.originalFileName);
+        logger.log("Completed Task: Retrieve user file %s", _task.instruction.fileName);
     }
 
     /*
@@ -506,11 +504,8 @@ public class LoadBalancer {
 
 
 
-
-
-
     public static void main(String[] args) {
-        LoadBalancer loadBalancer = new LoadBalancer();
+        LoadBalancer loadBalancer = new LoadBalancer(); // Awaits User Connection
         loadBalancer.Run();
     }
 }

@@ -4,11 +4,9 @@ import java.util.List;
 
 public class DownloadTask extends Task {
     private List<DownloadTask> associatedDownloads;
-    public String fileExtension;
 
-    DownloadTask(LoadBalancer.UserFunctions _instructionCode, int _userID, String _originalFileName, String _chunkName,
-                 long _processingTime) {
-        super(_instructionCode, _userID, _originalFileName, _chunkName, _processingTime);
+    DownloadTask(Instruction _instruction, String _chunkName, long _processingTime) {
+        super(_instruction, _chunkName, _processingTime);
     }
 
     public void assignAssociatedTasks(List<DownloadTask> _tasks) {
