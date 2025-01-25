@@ -25,7 +25,7 @@ class Instruction {
         function = _userFunction;
         userID = _userID;
         fileName = _fileName;
-        extension = _extension;
+        extension = "." + _extension;
     }
 
     public Instruction() {
@@ -37,7 +37,7 @@ class Instruction {
 
 public class LoadBalancer {
     // Server
-    public static final int port = 6969;
+    public static final int port = 23;
     private ServerSocket serverSocket;
     private String logFile = ".logFile.txt";
     private MySQLDB mySQLDB = new MySQLDB(".logFile.txt");
@@ -46,7 +46,6 @@ public class LoadBalancer {
 
     // User
     private Socket userSocket;
-    private BufferedReader userInputStream;
     private UserFunctions currentInstruction = UserFunctions.NO_INSTRUCTION;
     public enum UserFunctions {
         // Files
@@ -63,6 +62,7 @@ public class LoadBalancer {
     // Tasks
     Random taskTimeRandom = new Random();
     Task currentTask = null;
+    long lastLogTime = 0;
     final ArrayList<Task> waitingTasks = new ArrayList<>();
     ArrayList<Task> processingTasks = new ArrayList<>();
     Queue<Task> processingQueue = new LinkedList<>();
@@ -76,8 +76,7 @@ public class LoadBalancer {
 
     private void AwaitUserConnection() throws IOException {
         userSocket = serverSocket.accept();
-        InputStream input = userSocket.getInputStream();
-        userInputStream = new BufferedReader(new InputStreamReader(input));
+        logger.log("User Connected via port %d", userSocket.getPort());
     }
 
     /*
@@ -86,18 +85,33 @@ public class LoadBalancer {
 
     public LoadBalancer() {
         try {
-            serverSocket = new ServerSocket(port);
-
-            // Await for user portal connection
-            AwaitUserConnection();
-
             // set up loggers
             logger = new Logger(logFile);
             testLogger = new Logger(".testLogFile.txt");
+            
+            serverSocket = new ServerSocket(port);
+            System.out.printf("Server Started. Listening on port %d\n", port);
+            logger.log("Server Started. Listening on port %d", port);
+           
         } catch (FileNotFoundException e) {
             System.out.printf("Failed to create Loggers for %s, %s. Cause: %s\n", logFile, ".testLogFile.txt", e.getMessage());
+            return;
         } catch (IOException e) {
-            System.out.printf("Failed to open server on port %d. Exception: %s\n", port, e.getMessage());
+            logger.log("Failed to open server on port %d. Exception: %s", port, e.getMessage());
+            return;
+        }
+        
+        // Set Up FileServers 1, 2, 3, 4
+        fileServers = new ArrayList<>();
+        for (int f = 1; f < 4+1; f++) {
+            fileServers.add(new FileServer(f));
+        }
+        
+        try {
+            // Await for user portal connection
+            AwaitUserConnection();
+        } catch (IOException e) {
+            logger.log("Failed to retrieve User Connection. Cause: %s", e.getMessage());
         }
     }
 
@@ -185,8 +199,28 @@ public class LoadBalancer {
      */
 
     public void ProcessRoundRobin() {
+        // Retrieve waitingTask for a non-busy FileServer
+        for (FileServer server : fileServers) {
+            if (server.isBusy()) {
+                
+            }
+        }
+        
         if (processingTasks.isEmpty()) return; // no tasks
 
+        if (System.currentTimeMillis() - lastLogTime > 5000) {
+            lastLogTime = System.currentTimeMillis();
+            String logStr = "Currently Processing " + processingTasks.size() + " Tasks\n";
+            for (var task : processingTasks) {
+                String containerStatus = "fc %d has %d Tasks for Times: %f Curr %f Total\n";
+                String formatted = String.format(containerStatus, task.server.getContainerID(), task.server.getIncomingRequests(), 
+                        task.processingTime, task.server.getIncomingTaskTime());
+                
+                logStr += formatted;
+            }
+            logger.log(logStr);
+        }
+        
         // Suggest a time difference of 17ms since task last processed. This amount of time is then split amongst
         // each ongoing task proportionally. Hence for 3 tasks, each task would be processed for ~6ms
         float proportion = 1.0f / processingTasks.size();
@@ -288,11 +322,21 @@ public class LoadBalancer {
     private Instruction GetInstruction() {
         // default to no instruction
         Instruction result = new Instruction();
-
+        
         try {
-            // receive incoming instruction arguments from user and split
-            // second argument should be a userID, third a fileName
-            String instructionStr = userInputStream.readLine();
+            // receive incoming instruction argument string from user   
+            InputStreamReader isr =  new InputStreamReader(userSocket.getInputStream());
+            String instructionStr = new BufferedReader(isr).readLine();
+            if (instructionStr == null ) {
+                // End of Stream, User has disconnected
+                logger.log("User Disconnected from socket %d", userSocket.getPort());
+                
+                AwaitUserConnection();
+                return result;
+            }
+                              
+            // ArgString format: [Function] [userID] [fileName]
+            System.out.printf("instruction:%s:\n", instructionStr);
             String[] instructionArgs = instructionStr.split(" ", 3);
             int args = instructionArgs.length;
 
@@ -315,7 +359,7 @@ public class LoadBalancer {
             System.out.printf("Failed to read input: %s\n", e.getMessage());
         }
 
-        logger.log("Recieved Instruction: %d %d %s", result.function, result.userID, result.fileName + result.extension);
+        logger.log("Recieved Instruction: %d %d %s", result.function.ordinal(), result.userID, result.fileName + result.extension);
         return result;
     }
 
@@ -325,11 +369,12 @@ public class LoadBalancer {
         ArrayList<String> fileChunkNames = new ArrayList<>();
         try {
             // Encrypts and splits file into 4 chunks
-            File fileToEncrypt = new File(_instruction.fileName);
+            File fileToEncrypt = new File(_instruction.fileName + _instruction.extension);
             fileChunkNames = FileEncrypter.encryptFile(fileToEncrypt, Integer.toString(_instruction.userID));
         }
         catch (Exception e) {
-            System.out.printf("Error: %s\n", e.getMessage());
+            logger.log("Failed to create Upload Task: %s\n", e.getMessage());
+            return;
         }
 
         // Create task for each of the chunks to be processed
@@ -348,7 +393,7 @@ public class LoadBalancer {
 
         // Set command to scp
         ProcessBuilder chunkTransfer = new ProcessBuilder();
-        String transferChunk = "scp " + _task.chunkName + " fileContainer" + _task.server.getContainerID() + ":~";
+        String transferChunk = "scp " + _task.chunkName + " root@fileContainer" + _task.server.getContainerID() + ":~";
         chunkTransfer.command(transferChunk);
 
         try {
@@ -410,7 +455,7 @@ public class LoadBalancer {
 
     private void FinaliseDownloadTask(DownloadTask _task) {
         // scp file from fileContainer into loadBalancer local
-        String transferChunk = "scp fileContainer" + _task.server.getContainerID() + ":" + _task.chunkName + " .";
+        String transferChunk = "scp root@fileContainer" + _task.server.getContainerID() + ":" + _task.chunkName + " .";
         ProcessBuilder chunkTransfer = new ProcessBuilder();
         chunkTransfer.command(transferChunk);
 
