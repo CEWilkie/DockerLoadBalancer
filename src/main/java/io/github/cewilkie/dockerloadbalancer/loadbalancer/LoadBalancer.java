@@ -62,6 +62,7 @@ public class LoadBalancer {
     // Task Processing
     Random taskTimeRandom = new Random();
     long lastLogTime = 0;
+    boolean lastLogEmpty = false;
     int ongoingTasks = 0;
     FileServer currentProcessingServer = null;
     final Queue<FileServer> serverProcessingOrder = new LinkedList<>();
@@ -193,14 +194,26 @@ public class LoadBalancer {
         if (System.currentTimeMillis() - lastLogTime > 5000) {
             lastLogTime = System.currentTimeMillis();
             StringBuilder logStr = new StringBuilder("Currently Processing " + ongoingTasks + " Tasks\n");
+            boolean thisLogEmpty = true;
             for (FileServer server : fileServers) {
+                Task serverTask = server.getCurrentTask();
+                if (serverTask == null) continue; // server has no tasks
+                
+                thisLogEmpty = false;
                 String containerStatus = "fc %d has %d Tasks for Times: %f Curr %f Total\n";
                 String formatted = String.format(containerStatus, server.getContainerID(), server.getIncomingRequests(),
-                        server.getCurrentTask().processingTime, server.getIncomingTaskTime());
+                        serverTask.processingTime, server.getIncomingTaskTime());
                 
                 logStr.append(formatted);
             }
-            logger.log(logStr.toString());
+            if (!thisLogEmpty) {
+                logger.log(logStr.toString());
+                lastLogEmpty = false;
+            }
+            else if (!lastLogEmpty) {
+                logger.log(logStr.toString());
+                lastLogEmpty = true;
+            }
         }
 
         // no tasks to process yet
@@ -208,7 +221,7 @@ public class LoadBalancer {
         
         // Suggest a time difference of 17ms since task last processed. This amount of time is then split amongst
         // each ongoing task proportionally. Hence for 3 tasks, each task would be processed for ~6ms
-        float proportion = 1.0f / ongoingTasks;
+        double proportion = 1.0 / ongoingTasks;
 
         for (FileServer server : fileServers) {
             Task completedTask = server.processTask(proportion);
@@ -228,6 +241,7 @@ public class LoadBalancer {
                 lastLogTime = System.currentTimeMillis();
                 StringBuilder logStr = new StringBuilder("FCFS Task Processing Status Update:\n");
                 for (FileServer server : fileServers) {
+                    if (!server.isBusy()) continue;
                     String containerStatus = "fc %d has %d Tasks for Times: %f Curr %f Total\n";
                     String formatted = String.format(containerStatus, server.getContainerID(), server.getIncomingRequests(),
                             server.getCurrentTask().processingTime, server.getIncomingTaskTime());
@@ -260,7 +274,7 @@ public class LoadBalancer {
                 if (!server.isBusy()) continue; // no tasks for current server, check next
 
                 // Apply modifiers to prevent long-duration requests from being left indefinitely
-                long serverTaskTime = server.getCurrentTask().processingTime;
+                double serverTaskTime = server.getCurrentTask().processingTime;
                 // serverTaskTime *=
 
                 if (currentProcessingServer == null) {
@@ -276,6 +290,7 @@ public class LoadBalancer {
             lastLogTime = System.currentTimeMillis();
             StringBuilder logStr = new StringBuilder("Shortest Task First Processing Status Update:\n");
             for (FileServer server : fileServers) {
+                if (!server.isBusy()) continue;
                 String containerStatus = "fc %d has %d Tasks for Times: %f Curr %f Total\n";
                 String formatted = String.format(containerStatus, server.getContainerID(), server.getIncomingRequests(),
                         server.getCurrentTask().processingTime, server.getIncomingTaskTime());
@@ -303,7 +318,7 @@ public class LoadBalancer {
         // this may change later should the fileServer be overwhelmed
 
         FileServer leastBusy = fileServers.get(0);
-        long leastBusyTime = leastBusy.getIncomingTaskTime();
+        double leastBusyTime = leastBusy.getIncomingTaskTime();
         for (var fileServer : fileServers) {
             if (fileServer.getIncomingTaskTime() < leastBusyTime) {
                 leastBusy = fileServer;
@@ -353,7 +368,6 @@ public class LoadBalancer {
             }
                               
             // ArgString format: [Function] [userID] [fileName]
-            System.out.printf("instruction:%s:\n", instructionStr);
             String[] instructionArgs = instructionStr.split(" ", 3);
             int args = instructionArgs.length;
 
@@ -395,12 +409,18 @@ public class LoadBalancer {
         }
 
         // Create task for each of the chunks to be processed
+        ArrayList<String> msgs = new ArrayList<>();
+        int chunkIndex = 1;
         for (String fileChunkName : fileChunkNames) {
-            long processingTime = taskTimeRandom.nextInt(60) + 30;
-            Task fileTask = new Task(_instruction, fileChunkName, processingTime);
+            int processingTime = taskTimeRandom.nextInt(60) + 30;
+            Task fileTask = new Task(_instruction, fileChunkName, chunkIndex, processingTime);
 
             addToLeastBusyContainer(fileTask);
+            String msg = String.format("Task Created: Upload Chunk %s to FileContainer %d", fileChunkName, fileTask.fileServerID);
+            msgs.add(msg);
+            chunkIndex++;
         }
+        logger.log(Arrays.toString(msgs.toArray()));
     }
 
     private void FinaliseUploadTask(Task _task) {
@@ -409,27 +429,27 @@ public class LoadBalancer {
                 _task.chunkIndex);
 
         // Set command to scp
-        ProcessBuilder chunkTransfer = new ProcessBuilder();
-        String transferChunk = "scp " + _task.chunkName + " root@fileContainer" + _task.fileServerID + ":~";
-        chunkTransfer.command(transferChunk);
+        ProcessBuilder chunkTransfer = new ProcessBuilder(
+                "scp", _task.chunkName, "root@fileContainer" + _task.fileServerID + ":~");
 
         try {
             // scps the encrypted fileChunk into the destination fileContainer
             Process process = chunkTransfer.start();
             if (process.waitFor() != 0) {
-                String error = Arrays.toString(process.getErrorStream().readAllBytes());
-                throw new IOException(error);
+                byte[] errBytes = process.getErrorStream().readAllBytes();
+                String errStr = new String(errBytes);
+                throw new IOException(errStr);
             }
 
             // Set command to remove local chunk copy
-            String removeLocalChunk = "rm " + _task.chunkName;
-            chunkTransfer.command(removeLocalChunk);
+            chunkTransfer.command("rm", _task.chunkName);
 
             // remove local copy of chunk
             process = chunkTransfer.start();
             if (process.waitFor() != 0) {
-                String error = Arrays.toString(process.getErrorStream().readAllBytes());
-                throw new IOException(error);
+                byte[] errBytes = process.getErrorStream().readAllBytes();
+                String errStr = new String(errBytes);
+                throw new IOException(errStr);
             }
 
             logger.log("Completed Task: Upload fileChunk %s to Container %d",
@@ -452,9 +472,9 @@ public class LoadBalancer {
             while (chunks.next()) {
                 int container = chunks.getInt("container");
                 int index = chunks.getInt("chunkIndex");
-                long processingTime = taskTimeRandom.nextInt(60) + 30;
+                int processingTime = taskTimeRandom.nextInt(60) + 30;
                 String chunkName = _instruction.userID + "_" + _instruction.fileName + index + ".en";
-                DownloadTask newTask = new DownloadTask(_instruction, chunkName, processingTime);
+                DownloadTask newTask = new DownloadTask(_instruction, chunkName, index, processingTime);
 
                 downloadTasks.add(newTask);
                 containerIDs.add(container);
@@ -463,29 +483,44 @@ public class LoadBalancer {
             logger.log("Error retrieving file Chunks: %s", sqle.getMessage());
             return;
         }
-
+        
+        if (downloadTasks.isEmpty()) {
+            logger.log("Error Creating Download Task: no Chunks for File %s were Found", _instruction.fileName);
+            return;
+        }
+        
+        System.out.printf("Tasks: %d %d\n", downloadTasks.size(), containerIDs.size());
+        
+        ArrayList<String> msgs = new ArrayList<>();
         for (int i = 0; i < downloadTasks.size(); i++) {
             downloadTasks.get(i).assignAssociatedTasks(downloadTasks);
             addToContainer(containerIDs.get(i), downloadTasks.get(i));
+            
+            String msg = String.format("Task Created: Retrieve Chunk %s from FileContainer %d", 
+                    downloadTasks.get(i).chunkName, downloadTasks.get(i).fileServerID);
+            msgs.add(msg);
         }
+        
+        logger.log(Arrays.toString(msgs.toArray()));
     }
 
     private void FinaliseDownloadTask(DownloadTask _task) {
-        // scp file from fileContainer into loadBalancer local
-        String transferChunk = "scp root@fileContainer" + _task.fileServerID + ":" + _task.chunkName + " .";
-        ProcessBuilder chunkTransfer = new ProcessBuilder();
-        chunkTransfer.command(transferChunk);
+        // scp encrypted file chunk from fileContainer into loadBalancer
+        String fetch = "root@fileContainer" + _task.fileServerID + ":" + _task.chunkName;
+        String destination = "~/NetBeansProjects/DockerLoadBalancer";
+        ProcessBuilder chunkTransfer = new ProcessBuilder("scp", fetch, destination);
 
         try {
-            // scps the encrypted fileChunk into the loadBalancer
+            // scps the encrypted fileChunk into the load balancer
             Process process = chunkTransfer.start();
             if (process.waitFor() != 0) {
-                String error = Arrays.toString(process.getErrorStream().readAllBytes());
-                throw new IOException(error);
+                byte[] errBytes = process.getErrorStream().readAllBytes();
+                String errStr = new String(errBytes);
+                throw new IOException(errStr);
             }
         } catch (Exception e) {
-            logger.log("Failed to move fileChunk %s to container %d. Cause: %s", _task.chunkName,
-                    _task.fileServerID, e.getMessage());
+            logger.log("Failed to move fileChunk %s to Load Balancer. Cause: %s",
+                    _task.chunkName, e.getMessage());
         }
 
         // cannot merge chunks into 1 file untill all chunks retrieved
@@ -504,27 +539,26 @@ public class LoadBalancer {
         }
 
         // scp file from loadBalancer into userPortal local
-        String transferFile = "scp " + fileName + " userPortal:~";
-        ProcessBuilder fileTransfer = new ProcessBuilder();
-        fileTransfer.command(transferFile);
+        ProcessBuilder fileTransfer = new ProcessBuilder("scp", fileName, "userPortal:~");
 
         try {
             // scps the encrypted fileChunk into the loadBalancer
             Process process = fileTransfer.start();
             if (process.waitFor() != 0) {
-                String error = Arrays.toString(process.getErrorStream().readAllBytes());
-                throw new IOException(error);
+                byte[] errBytes = process.getErrorStream().readAllBytes();
+                String errStr = new String(errBytes);
+                throw new IOException(errStr);
             }
 
             // Set command to remove local file copy
-            String removeLocalChunk = "rm " + fileName;
-            fileTransfer.command(removeLocalChunk);
+            fileTransfer.command("rm", fileName);
 
             // remove local copy of chunk
             process = fileTransfer.start();
             if (process.waitFor() != 0) {
-                String error = Arrays.toString(process.getErrorStream().readAllBytes());
-                throw new IOException(error);
+                byte[] errBytes = process.getErrorStream().readAllBytes();
+                String errStr = new String(errBytes);
+                throw new IOException(errStr);
             }
         } catch (Exception e) {
             logger.log("Failed to move fileChunk %s to container %d. Cause: %s", _task.chunkName,

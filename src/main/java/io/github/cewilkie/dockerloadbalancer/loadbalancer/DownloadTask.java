@@ -5,8 +5,8 @@ import java.util.List;
 public class DownloadTask extends Task {
     private List<DownloadTask> associatedDownloads;
 
-    DownloadTask(Instruction _instruction, String _chunkName, long _processingTime) {
-        super(_instruction, _chunkName, _processingTime);
+    DownloadTask(Instruction _instruction, String _chunkName, int _chunkIndex, int _processingTime) {
+        super(_instruction, _chunkName, _chunkIndex, _processingTime);
     }
 
     public void assignAssociatedTasks(List<DownloadTask> _tasks) {

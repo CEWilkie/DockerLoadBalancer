@@ -30,12 +30,18 @@ public class FileEncrypter {
 
     public static ArrayList<String> encryptFile(File _fileToEncrypt, String _prefix) throws IOException {
         String filePathToEncrypt = _fileToEncrypt.getPath();
-        String fileName = _fileToEncrypt.getName();
+        String fileName = _fileToEncrypt.getName().split("\\.", 2)[0];
         long fileSize = _fileToEncrypt.length();
         int chunkSize = 25000; // n bytes
         int chunks = 0;
 
         ArrayList<String> fileChunks = new ArrayList<>();
+        if (fileSize == 0) { // if for whatever reason the file being uploaded is 0 bytes
+            fileChunks.add(_prefix + "_" + fileName + 1 + ".en");
+            File fileChunk = new File(fileChunks.get(0));
+            fileChunk.createNewFile();
+            return fileChunks;
+        }
 
         // Get input stream to read file contents into chunks
         FileInputStream fis = new FileInputStream(_fileToEncrypt);

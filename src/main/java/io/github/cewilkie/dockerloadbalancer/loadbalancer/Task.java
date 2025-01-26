@@ -2,8 +2,9 @@ package io.github.cewilkie.dockerloadbalancer.loadbalancer;
 
 public class Task {
     // Processing Info
-    long processingTime; // measure in ms ranging from 30-60 seconds
-    long startTime = 0;
+    double processingTime; // measure in ms ranging from 30-90 seconds
+    long startTime = 0L;
+    long lastProcessingTime = 0L;
 
     // Actual Task instruction
     Instruction instruction;
@@ -11,14 +12,17 @@ public class Task {
     public int chunkIndex;
     int fileServerID;
 
-    Task(Instruction _instruction, String _chunkName, long _processingTime) {
+    Task(Instruction _instruction, String _chunkName, int _chunkIndex, int _processingTime) {
         instruction = _instruction;
         chunkName = _chunkName;
         processingTime = _processingTime * 1000; // seconds -> milliseconds
     }
 
-    boolean hasStarted() { return startTime == 0; }
-    void StartTask() { startTime = System.currentTimeMillis(); }
+    boolean hasStarted() { return startTime != 0L; }
+    void StartTask() { 
+        startTime = System.currentTimeMillis(); 
+        lastProcessingTime = startTime;
+    }
 
     boolean TaskComplete() {
         return processingTime <= 0;
