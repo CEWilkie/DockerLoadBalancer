@@ -59,13 +59,12 @@ public class LoadBalancer {
     private ArrayList<FileServer> fileServers;
     private final Thread userFunctionThread = new Thread(this::HandleUserFunctions);
 
-    // Tasks
+    // Task Processing
     Random taskTimeRandom = new Random();
-    Task currentTask = null;
     long lastLogTime = 0;
-    final ArrayList<Task> waitingTasks = new ArrayList<>();
-    ArrayList<Task> processingTasks = new ArrayList<>();
-    Queue<Task> processingQueue = new LinkedList<>();
+    int ongoingTasks = 0;
+    FileServer currentProcessingServer = null;
+    final Queue<FileServer> serverProcessingOrder = new LinkedList<>();
     ArrayList<Task> completedTasks = new ArrayList<>();
 
     SchedulingAlgorithm currentAlgorithm = SchedulingAlgorithm.ROUND_ROBIN;
@@ -132,20 +131,6 @@ public class LoadBalancer {
             // Sort tasks by priority
             // ...
 
-            // Move task out of waiting if fileServer for the task is not currently busy
-            synchronized (waitingTasks) {
-                for (var task : waitingTasks) {
-                    if (!task.server.isBusy()) {
-                        processingTasks.add(task);
-                        processingQueue.add(task);
-                        task.server.markBusy(true);
-                    }
-                }
-
-                waitingTasks.removeAll(processingTasks);
-            }
-
-
             // Process Tasks, method of processing depends on current scheduling algorithm
             switch (currentAlgorithm) {
                 case ROUND_ROBIN:
@@ -199,88 +184,117 @@ public class LoadBalancer {
      */
 
     public void ProcessRoundRobin() {
-        // Retrieve waitingTask for a non-busy FileServer
+        // Determine ongoing Tasks. Remains at 0 if no server has tasks to process
+        ongoingTasks = 0;
         for (FileServer server : fileServers) {
-            if (server.isBusy()) {
-                
-            }
+            ongoingTasks += (server.isBusy()) ? 1 : 0;
         }
-        
-        if (processingTasks.isEmpty()) return; // no tasks
 
         if (System.currentTimeMillis() - lastLogTime > 5000) {
             lastLogTime = System.currentTimeMillis();
-            String logStr = "Currently Processing " + processingTasks.size() + " Tasks\n";
-            for (var task : processingTasks) {
+            StringBuilder logStr = new StringBuilder("Currently Processing " + ongoingTasks + " Tasks\n");
+            for (FileServer server : fileServers) {
                 String containerStatus = "fc %d has %d Tasks for Times: %f Curr %f Total\n";
-                String formatted = String.format(containerStatus, task.server.getContainerID(), task.server.getIncomingRequests(), 
-                        task.processingTime, task.server.getIncomingTaskTime());
+                String formatted = String.format(containerStatus, server.getContainerID(), server.getIncomingRequests(),
+                        server.getCurrentTask().processingTime, server.getIncomingTaskTime());
                 
-                logStr += formatted;
+                logStr.append(formatted);
             }
-            logger.log(logStr);
+            logger.log(logStr.toString());
         }
+
+        // no tasks to process yet
+        if (ongoingTasks == 0) return;
         
         // Suggest a time difference of 17ms since task last processed. This amount of time is then split amongst
         // each ongoing task proportionally. Hence for 3 tasks, each task would be processed for ~6ms
-        float proportion = 1.0f / processingTasks.size();
+        float proportion = 1.0f / ongoingTasks;
 
-        for (var task : processingTasks) {
-            if (task.startTime == 0) task.StartTask();
+        for (FileServer server : fileServers) {
+            Task completedTask = server.processTask(proportion);
 
-            // Process until complete -> move into completedTasks
-            task.ProcessTask(proportion);
-            if (task.TaskComplete()) {
-                completedTasks.add(task);
+            // notNull Task = completed Task -> move into completedTasks
+            if (completedTask != null) {
+                completedTasks.add(completedTask);
             }
         }
-
-        processingQueue.removeAll(completedTasks);
-        processingTasks.removeAll(completedTasks);
     }
 
     public void ProcessFCFS() {
-        // fully process task before moving onto the next one
-        Task workingTask = processingQueue.peek();
-        if (workingTask == null) return; // no tasks yet
+        synchronized (serverProcessingOrder) {
+            FileServer processingServer = serverProcessingOrder.peek();
 
-        if (workingTask.startTime == 0) workingTask.StartTask();
+            if (System.currentTimeMillis() - lastLogTime > 5000) {
+                lastLogTime = System.currentTimeMillis();
+                StringBuilder logStr = new StringBuilder("FCFS Task Processing Status Update:\n");
+                for (FileServer server : fileServers) {
+                    String containerStatus = "fc %d has %d Tasks for Times: %f Curr %f Total\n";
+                    String formatted = String.format(containerStatus, server.getContainerID(), server.getIncomingRequests(),
+                            server.getCurrentTask().processingTime, server.getIncomingTaskTime());
 
-        // Proportion remains as 1 as work time is solely upon singular task
-        workingTask.ProcessTask(1);
+                    logStr.append(formatted);
+                }
+                if (processingServer != null) {
+                    logStr.append("Currently Processing fc" + processingServer.getContainerID() + "'s Task");
+                }
+                logger.log(logStr.toString());
+            }
 
-        // Task complete, move into completedList and remove from processingQueue/List
-        if (workingTask.TaskComplete()) {
-            completedTasks.add(workingTask);
-            processingTasks.remove(workingTask);
-            processingQueue.remove(workingTask);
+            if (processingServer == null) return; // no tasks yet
+
+            // Proportion remains as 1 as work time is solely upon singular task
+            Task processedTask = processingServer.processTask(1.0f);
+
+            // Task complete, remove server from front of processing order
+            if (processedTask != null) {
+                serverProcessingOrder.poll();
+                completedTasks.add(processedTask);
+            }
         }
     }
 
     public void ProcessShortestJob() {
-        if (processingTasks.isEmpty()) return; // no tasks
+        // no Current Task, Determine Shortest Task
+        if (currentProcessingServer == null) {
+            for (FileServer server : fileServers) {
+                if (!server.isBusy()) continue; // no tasks for current server, check next
 
-        // if there is no currentTask, set to the shortest task in processing queue
-        if (currentTask == null) {
-            // Determine shortest task and set as currentTask
-            Task shortestTask = processingTasks.get(0);
-            for (var task : processingTasks) {
-                if (task.processingTime < shortestTask.processingTime)
-                    shortestTask = task;
+                // Apply modifiers to prevent long-duration requests from being left indefinitely
+                long serverTaskTime = server.getCurrentTask().processingTime;
+                // serverTaskTime *=
+
+                if (currentProcessingServer == null) {
+                    currentProcessingServer = server;
+                }
+                else if (currentProcessingServer.getCurrentTask().processingTime > serverTaskTime) {
+                    currentProcessingServer = server;
+                }
             }
-
-            // new currentTask
-            currentTask = shortestTask;
         }
 
-        // Process currentTask, proportion remains as 1 as whole processing time goes to singular task
-        if (currentTask.startTime == 0) currentTask.StartTask();
-        currentTask.ProcessTask(1.0f);
+        if (System.currentTimeMillis() - lastLogTime > 5000) {
+            lastLogTime = System.currentTimeMillis();
+            StringBuilder logStr = new StringBuilder("Shortest Task First Processing Status Update:\n");
+            for (FileServer server : fileServers) {
+                String containerStatus = "fc %d has %d Tasks for Times: %f Curr %f Total\n";
+                String formatted = String.format(containerStatus, server.getContainerID(), server.getIncomingRequests(),
+                        server.getCurrentTask().processingTime, server.getIncomingTaskTime());
 
-        if (currentTask.TaskComplete()) {
-            completedTasks.add(currentTask);
-            processingTasks.remove(currentTask);
-            currentTask = null;
+                logStr.append(formatted);
+            }
+            if (currentProcessingServer != null) {
+                logStr.append("Currently Processing fc" + currentProcessingServer.getContainerID() + "'s Task");
+            }
+            logger.log(logStr.toString());
+        }
+
+        if (currentProcessingServer == null) return; // no tasks
+
+        // Process currentTask, proportion remains as 1 as whole processing time goes to singular task
+        Task completedTask = currentProcessingServer.processTask(1.0f);
+        if (completedTask != null) {
+            completedTasks.add(completedTask);
+            currentProcessingServer = null;
         }
     }
 
@@ -297,19 +311,22 @@ public class LoadBalancer {
             }
         }
 
-        // Add task to waiting queue
-        synchronized (waitingTasks) {
-            _task.AssignFileServer(leastBusy);
-            waitingTasks.add(_task);
+        // Add task to server's processing queue and add Server into processingOrderQueue if using FCFS
+        leastBusy.assignTask(_task);
+        if (currentAlgorithm == SchedulingAlgorithm.FCFS) {
+            synchronized (serverProcessingOrder) {
+                serverProcessingOrder.add(leastBusy);
+            }
         }
     }
 
     private void addToContainer(int _containerID, Task _task) {
         for (var fileServer : fileServers) {
             if (fileServer.getContainerID() == _containerID) {
-                synchronized (waitingTasks) {
-                    _task.AssignFileServer(fileServer);
-                    waitingTasks.add(_task);
+                // Add task to server's processing queue and add Server into processingOrderQueue if using FCFS
+                synchronized (serverProcessingOrder) {
+                    fileServer.assignTask(_task);
+                    serverProcessingOrder.add(fileServer);
                 }
                 return;
             }
@@ -388,12 +405,12 @@ public class LoadBalancer {
 
     private void FinaliseUploadTask(Task _task) {
         // Ensure chunk locations are recorded in database
-        mySQLDB.UploadFileChunk(_task.instruction.userID, _task.getFullFileName(), _task.server.getContainerID(),
+        mySQLDB.UploadFileChunk(_task.instruction.userID, _task.getFullFileName(), _task.fileServerID,
                 _task.chunkIndex);
 
         // Set command to scp
         ProcessBuilder chunkTransfer = new ProcessBuilder();
-        String transferChunk = "scp " + _task.chunkName + " root@fileContainer" + _task.server.getContainerID() + ":~";
+        String transferChunk = "scp " + _task.chunkName + " root@fileContainer" + _task.fileServerID + ":~";
         chunkTransfer.command(transferChunk);
 
         try {
@@ -416,10 +433,10 @@ public class LoadBalancer {
             }
 
             logger.log("Completed Task: Upload fileChunk %s to Container %d",
-                    _task.chunkName, _task.server.getContainerID());
+                    _task.chunkName, _task.fileServerID);
         } catch (Exception e) {
             logger.log("Failed to move fileChunk %s to container %d. Cause: %s", _task.chunkName,
-                    _task.server.getContainerID(), e.getMessage());
+                    _task.fileServerID, e.getMessage());
         }
     }
 
@@ -455,7 +472,7 @@ public class LoadBalancer {
 
     private void FinaliseDownloadTask(DownloadTask _task) {
         // scp file from fileContainer into loadBalancer local
-        String transferChunk = "scp root@fileContainer" + _task.server.getContainerID() + ":" + _task.chunkName + " .";
+        String transferChunk = "scp root@fileContainer" + _task.fileServerID + ":" + _task.chunkName + " .";
         ProcessBuilder chunkTransfer = new ProcessBuilder();
         chunkTransfer.command(transferChunk);
 
@@ -468,13 +485,13 @@ public class LoadBalancer {
             }
         } catch (Exception e) {
             logger.log("Failed to move fileChunk %s to container %d. Cause: %s", _task.chunkName,
-                    _task.server.getContainerID(), e.getMessage());
+                    _task.fileServerID, e.getMessage());
         }
 
         // cannot merge chunks into 1 file untill all chunks retrieved
         if (!_task.allAssociatedDownloadsComplete()) {
             logger.log("Completed Task: Download fileChunk %s from Container %d",
-                    _task.chunkName, _task.server.getContainerID());
+                    _task.chunkName, _task.fileServerID);
             return;
         }
 
@@ -511,7 +528,7 @@ public class LoadBalancer {
             }
         } catch (Exception e) {
             logger.log("Failed to move fileChunk %s to container %d. Cause: %s", _task.chunkName,
-                    _task.server.getContainerID(), e.getMessage());
+                    _task.fileServerID, e.getMessage());
         }
 
         logger.log("Completed Task: Retrieve user file %s", _task.instruction.fileName);
