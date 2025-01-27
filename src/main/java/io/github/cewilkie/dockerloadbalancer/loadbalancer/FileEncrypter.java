@@ -73,7 +73,8 @@ public class FileEncrypter {
         ArrayList<byte[]> fileBytes = new ArrayList<>() {};
 
         // Retrieve all chunkBytes into fileBytes
-        for (int i = 0; i < _numChunks; i++) {
+        // chunk indexing starts at 1
+        for (int i = 1; i < _numChunks + 1; i++) {
             // Read chunkBytes of files [userID]_[fileOriginalName][chunkNumber].type
             String chunkName = _prefix + "_" + _fileName + i + ".en";
             try (FileInputStream fis = new FileInputStream(chunkName)) {
@@ -90,14 +91,14 @@ public class FileEncrypter {
         }
 
         // Create new file for decrypted bytes
-        String composedFileName = _prefix + "_" + _fileName + "." + _extension;
+        String composedFileName = _prefix + "_" + _fileName + _extension;
         File decryptedFile = new File(composedFileName);
         try {
             decryptedFile.createNewFile();
 
             // Write fileBytes into decrypted File
             FileOutputStream decrFileWriter = new FileOutputStream(decryptedFile);
-            for (int i = 0; i < 4; i++) {
+            for (int i = 0; i < _numChunks; i++) {
                 decrFileWriter.write(fileBytes.get(i));
             }
         } catch (IOException e) {

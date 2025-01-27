@@ -25,6 +25,7 @@ public class FileServer {
 
     public Task processTask(double _proportion) {
         // will return the completed task or null for ongoing task
+        Task completedTask = null;
 
         synchronized (processingQueue) {
             if (processingQueue.isEmpty()) return null;
@@ -42,14 +43,14 @@ public class FileServer {
             currTask.processingTime -= (intReduction * _proportion);
             currTask.lastProcessingTime = System.currentTimeMillis();
             if (currTask.TaskComplete()) {
-                return processingQueue.poll();
+                completedTask = processingQueue.poll();
             }
             
             // Do any tasks remain in queue?
             busy = !processingQueue.isEmpty();
         }
 
-        return null;
+        return completedTask;
     }
 
     public Task getCurrentTask() {

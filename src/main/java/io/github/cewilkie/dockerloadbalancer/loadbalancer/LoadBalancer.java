@@ -212,6 +212,8 @@ public class LoadBalancer {
             }
             else if (!lastLogEmpty) {
                 logger.log(logStr.toString());
+                
+                if 
                 lastLogEmpty = true;
             }
         }
@@ -489,15 +491,16 @@ public class LoadBalancer {
             return;
         }
         
-        System.out.printf("Tasks: %d %d\n", downloadTasks.size(), containerIDs.size());
-        
         ArrayList<String> msgs = new ArrayList<>();
         for (int i = 0; i < downloadTasks.size(); i++) {
-            downloadTasks.get(i).assignAssociatedTasks(downloadTasks);
-            addToContainer(containerIDs.get(i), downloadTasks.get(i));
+            DownloadTask dt = downloadTasks.get(i);
+            int containerID = containerIDs.get(i);
+            
+            dt.assignAssociatedTasks(downloadTasks);
+            addToContainer(containerID, dt);
             
             String msg = String.format("Task Created: Retrieve Chunk %s from FileContainer %d", 
-                    downloadTasks.get(i).chunkName, downloadTasks.get(i).fileServerID);
+                    dt.chunkName, dt.fileServerID);
             msgs.add(msg);
         }
         
@@ -507,8 +510,7 @@ public class LoadBalancer {
     private void FinaliseDownloadTask(DownloadTask _task) {
         // scp encrypted file chunk from fileContainer into loadBalancer
         String fetch = "root@fileContainer" + _task.fileServerID + ":" + _task.chunkName;
-        String destination = "~/NetBeansProjects/DockerLoadBalancer";
-        ProcessBuilder chunkTransfer = new ProcessBuilder("scp", fetch, destination);
+        ProcessBuilder chunkTransfer = new ProcessBuilder("scp", fetch, ".");
 
         try {
             // scps the encrypted fileChunk into the load balancer
@@ -519,8 +521,8 @@ public class LoadBalancer {
                 throw new IOException(errStr);
             }
         } catch (Exception e) {
-            logger.log("Failed to move fileChunk %s to Load Balancer. Cause: %s",
-                    _task.chunkName, e.getMessage());
+            logger.log("Failed to move fileChunk %s from container %d to Load Balancer. Cause: %s",
+                    _task.chunkName, _task.fileServerID, e.getMessage());
         }
 
         // cannot merge chunks into 1 file untill all chunks retrieved
@@ -539,7 +541,7 @@ public class LoadBalancer {
         }
 
         // scp file from loadBalancer into userPortal local
-        ProcessBuilder fileTransfer = new ProcessBuilder("scp", fileName, "userPortal:~");
+        ProcessBuilder fileTransfer = new ProcessBuilder("scp", fileName, "userPortal:~/NetBeansProjects/DockerLoadBalancer");
 
         try {
             // scps the encrypted fileChunk into the loadBalancer

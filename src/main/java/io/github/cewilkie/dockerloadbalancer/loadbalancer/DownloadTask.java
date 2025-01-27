@@ -21,6 +21,8 @@ public class DownloadTask extends Task {
     }
 
     public boolean allAssociatedDownloadsComplete() {
+        if (associatedDownloads.isEmpty()) return true;
+        
         for (DownloadTask task : associatedDownloads) {
             if (!task.TaskComplete()) return false;
         }
