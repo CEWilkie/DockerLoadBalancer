@@ -18,6 +18,11 @@ public class DatabaseConnector {
     }
 
     public static PreparedStatement prepareStatement(Connection _connection, String _query, Type[] _types, Object[] _values) {
+        if (_connection == null) {
+            logger.log("Failed to prepare statement: %s. Cause: No Valid Connection", _query);
+            return null;
+        }
+
         try {
             PreparedStatement preparedStatement = _connection.prepareStatement(_query);
 
@@ -36,6 +41,7 @@ public class DatabaseConnector {
                         preparedStatement.setBoolean(i, (Boolean)_values[i-1]);
                         break;
                 }
+                i++;
             }
             return preparedStatement;
         } catch (SQLException sqle) {
