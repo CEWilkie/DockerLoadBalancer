@@ -212,8 +212,6 @@ public class LoadBalancer {
             }
             else if (!lastLogEmpty) {
                 logger.log(logStr.toString());
-                
-                if 
                 lastLogEmpty = true;
             }
         }
