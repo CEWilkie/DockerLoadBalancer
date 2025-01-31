@@ -15,14 +15,12 @@ import java.util.Arrays;
 import java.util.Random;
 import java.util.Scanner;
 
-import io.github.cewilkie.dockerloadbalancer.loadbalancer.LoadBalancer;
 import io.github.cewilkie.dockerloadbalancer.universal.Logger;
 
 
 import io.github.cewilkie.dockerloadbalancer.universal.DatabaseConnector;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
-import javafx.scene.chart.PieChart;
 import javafx.util.Pair;
 
 import javax.crypto.SecretKeyFactory;
@@ -200,8 +198,8 @@ public class sqliteDB {
         return userFiles;
     }
 
-    public boolean fileExistsInRemote(int _userID, String _fileName) {
-        String query = "select fileName from Files where ownerID = ? and fileName = ? and remote = true";
+    public ResultSet getFileRecord(int _userID, String _fileName) {
+        String query = "select * from Files where ownerID = ? and fileName = ? and remote >= 1";
         PreparedStatement ps = DatabaseConnector.prepareStatement(openConnection(), query,
                 new DatabaseConnector.Type[]{DatabaseConnector.Type.INT, DatabaseConnector.Type.STRING},
                 new Object[]{_userID, _fileName});
@@ -210,15 +208,44 @@ public class sqliteDB {
 
         try {
             rs = ps.executeQuery();
-            return rs.next(); // false if no record exists
+            return rs;
         } catch (SQLException sqle) {
             logger.log("Failed to find User %d File %s. Cause: %s", _userID, _fileName, sqle.getMessage());
-            return false;
+            return null;
         }
     }
 
+    public boolean checkFileRemote(int _userID, String _fileName, int[] _remoteValues) {
+        // remote: 0 = local, 1 = remote, 2 = local/remote
+        ResultSet rs = getFileRecord(_userID, _fileName);
+        int remoteVal = -1;
 
+        try {
+            if (!rs.next()) {
+                UserInterfaceElements.dialogue("Error!", "The File Requested: " + fileName +
+                        " was not found in the local database. Suggested Actions: try refreshing the database.");
+                return false;
+            }
 
+            // retrieve value for 'remote'
+            remoteVal = rs.getInt("remote");
+
+        } catch (SQLException sqle) {
+            logger.log("Error occured whilst attempting to determine if File exists Locally. Cause: %s", sqle.getMessage());
+        }
+
+        // Check remote value in _remoteValues list
+
+        boolean match = false;
+        for (int value : _remoteValues) {
+            if (value == remoteVal) {
+                match = true;
+                break;
+            }
+        }
+
+        return match;
+    }
 
 
 

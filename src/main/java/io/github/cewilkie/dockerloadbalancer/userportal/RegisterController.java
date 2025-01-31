@@ -88,35 +88,42 @@ public class RegisterController {
             FXMLLoader loader = new FXMLLoader();
             sqliteDB myObj = new sqliteDB();
 
-            // Register a new User with given username and password inputs
-            if (passPasswordField.getText().equals(rePassPasswordField.getText())) {
-                myObj.addDataToDB(userTextField.getText(), passPasswordField.getText());
-
-                // Inform user
-                dialogue("Adding information to the database", "Successful!");
-
-                String[] credentials = {userTextField.getText(), passPasswordField.getText()};
-
-                // update users table
-                loader.setLocation(getClass().getResource("secondary.fxml"));
-                Parent root = loader.load();
-                Scene scene = new Scene(root, 640, 480);
-                secondaryStage.setScene(scene);
-
-                // Open to user page
-                SecondaryController controller = loader.getController();
-                secondaryStage.setTitle("Show users");
-                controller.initialise(credentials);
-
-                String msg = "some data sent from Register Controller";
-                secondaryStage.setUserData(msg);
-            } else {
+            // Ensure same password entered
+            if (!passPasswordField.getText().equals(rePassPasswordField.getText())) {
                 loader.setLocation(getClass().getResource("register.fxml"));
                 Parent root = loader.load();
                 Scene scene = new Scene(root, 640, 480);
                 secondaryStage.setScene(scene);
                 secondaryStage.setTitle("Register a new User");
             }
+
+            String encPass = myObj.generateSecurePassword(passPasswordField.getText());
+
+            // Register a new User with given username and password inputs
+            User newUser = myObj.registerUser(userTextField.getText(), encPass, false);
+            if (newUser == null) {
+                dialogue("Registry of New User Failed!",
+                        "Failed to register user " + userTextField.getText());
+                return; // reset?
+            }
+
+            dialogue("Registry of New User Successful",
+                    "Registered new user " + newUser.getName());
+
+            // update users table
+            loader.setLocation(getClass().getResource("userhomepage.fxml"));
+            Parent root = loader.load();
+            Scene scene = new Scene(root, 640, 480);
+            secondaryStage.setScene(scene);
+
+            // Open to user page
+            UserHomepageController controller = loader.getController();
+            secondaryStage.setTitle("Show users");
+            controller.initialise(newUser);
+
+            String msg = "some data sent from Register Controller";
+            secondaryStage.setUserData(msg);
+
             secondaryStage.show();
             primaryStage.close();
 

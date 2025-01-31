@@ -49,7 +49,7 @@ public class LoadBalancer {
     private UserFunctions currentInstruction = UserFunctions.NO_INSTRUCTION;
     public enum UserFunctions {
         // Files
-        UPLOAD_FILE, DOWNLOAD_FILE,
+        UPLOAD_FILE, DOWNLOAD_FILE, REMOVE_FILE,
 
         // Further Server Instructions
         CLOSE_SERVER, NO_INSTRUCTION,
@@ -158,13 +158,14 @@ public class LoadBalancer {
                         // Cast to subclass
                         FinaliseDownloadTask((DownloadTask) task);
                         break;
+
+                    case REMOVE_FILE:
+                        finaliseRemovalTask(task);
+                        break;
                 }
             }
             completedTasks.clear();
-
-
         }
-
 
         try {
             // waits for remaining fileServer tasks to complete
@@ -568,6 +569,15 @@ public class LoadBalancer {
         logger.log("Completed Task: Retrieve user file %s", _task.instruction.fileName);
     }
 
+    private void createRemovalTask(Instruction _instruction) {
+
+    }
+
+    private void finaliseRemovalTask(Task _task) {
+
+    }
+
+
     /*
     Thread Two, awaits user's instructions and creates tasks from them.
      */
@@ -584,6 +594,9 @@ public class LoadBalancer {
                     break;
                 case DOWNLOAD_FILE:
                     CreateDownloadTasks(instruction);
+                    break;
+                case REMOVE_FILE:
+                    createRemovalTask(instruction);
                     break;
 
                 case CLOSE_SERVER:

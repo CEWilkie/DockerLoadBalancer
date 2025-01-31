@@ -1,17 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<?import javafx.scene.control.Button?>
-<?import javafx.scene.control.Label?>
-<?import javafx.scene.control.PasswordField?>
-<?import javafx.scene.control.TextField?>
-<?import javafx.scene.layout.AnchorPane?>
-<?import javafx.scene.layout.ColumnConstraints?>
-<?import javafx.scene.layout.GridPane?>
-<?import javafx.scene.layout.RowConstraints?>
-<?import javafx.scene.layout.VBox?>
-<?import javafx.scene.text.Text?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
 
-<AnchorPane id="AnchorPane" prefHeight="316.0" prefWidth="607.0" xmlns="http://javafx.com/javafx/23.0.1" xmlns:fx="http://javafx.com/fxml/1" fx:controller="io.github.cewilkie.dockerloadbalancer.userportal.RegisterController">
+<AnchorPane id="AnchorPane" prefHeight="316.0" prefWidth="607.0" xmlns="http://javafx.com/javafx/11.0.14-internal" xmlns:fx="http://javafx.com/fxml/1" fx:controller="io.github.cewilkie.dockerloadbalancer.userportal.RegisterController">
    <children>
       <VBox alignment="CENTER" VBox.vgrow="ALWAYS">
          <children>
@@ -38,8 +30,6 @@
                   <TextField fx:id="userTextField" GridPane.columnIndex="1" GridPane.rowIndex="1" />
                   <PasswordField fx:id="passPasswordField" GridPane.columnIndex="1" GridPane.rowIndex="2" />
                   <PasswordField fx:id="rePassPasswordField" GridPane.columnIndex="1" GridPane.rowIndex="3" />
-                  <Button fx:id="selectBtn" mnemonicParsing="false" onAction="#selectBtnHandler" text="Select File Name" GridPane.columnIndex="1" GridPane.halignment="CENTER" GridPane.rowIndex="4" />
-                  <Text fx:id="fileText" strokeType="OUTSIDE" strokeWidth="0.0" text="Select File." GridPane.halignment="CENTER" GridPane.rowIndex="4" />
                   <Label text="Register New User" GridPane.columnSpan="2" GridPane.halignment="CENTER" />
                </children>
             </GridPane>

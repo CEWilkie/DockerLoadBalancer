@@ -49,19 +49,6 @@ public class LoginController {
             e.printStackTrace();
         }
     }
-    
-    private void dialogue(String headerMsg, String contentMsg) {
-        Stage secondaryStage = new Stage();
-        Group root = new Group();
-        Scene scene = new Scene(root, 300, 300, Color.DARKGRAY);
-
-        Alert alert = new Alert(Alert.AlertType.ERROR);
-        alert.setTitle("Confirmation Dialog");
-        alert.setHeaderText(headerMsg);
-        alert.setContentText(contentMsg);
-
-        Optional<ButtonType> result = alert.showAndWait();
-    }
 
     @FXML
     private void switchToSecondary() {
@@ -74,20 +61,22 @@ public class LoginController {
             User user = User.attemptLogin(credentials[0], credentials[1]);
             if(user != null) {
                 FXMLLoader loader = new FXMLLoader();
-                loader.setLocation(getClass().getResource("secondary.fxml"));
+                loader.setLocation(getClass().getResource("userhomepage.fxml"));
                 Parent root = loader.load();
+
                 Scene scene = new Scene(root, 640, 480);
                 secondaryStage.setScene(scene);
-                SecondaryController controller = loader.getController();
-                controller.initialise(credentials);
-                secondaryStage.setTitle("Show Users");
+
+                UserHomepageController controller = loader.getController();
+                controller.initialise(user);
+                secondaryStage.setTitle("Welcome User " + user.getName());
                 String msg="some data sent from Primary Controller";
                 secondaryStage.setUserData(msg);
                 secondaryStage.show();
                 primaryStage.close();
             }
             else{
-                dialogue("Invalid User Name / Password","Please try again!");
+                UserInterfaceElements.dialogue("Invalid User Name / Password","Please try again!");
             }
 
         } catch (Exception e) {
