@@ -4,9 +4,7 @@
  */
 package io.github.cewilkie.dockerloadbalancer.userportal;
 
-import java.io.File;
-import java.io.FileWriter;
-import java.io.IOException;
+import java.io.*;
 import java.sql.*;
 
 import java.util.Base64;
@@ -16,26 +14,24 @@ import java.security.spec.InvalidKeySpecException;
 import java.util.Arrays;
 import java.util.Random;
 import java.util.Scanner;
-import java.util.logging.Level;
-import java.util.logging.Logger;
+
+import io.github.cewilkie.dockerloadbalancer.loadbalancer.LoadBalancer;
+import io.github.cewilkie.dockerloadbalancer.universal.Logger;
+
 
 import io.github.cewilkie.dockerloadbalancer.universal.DatabaseConnector;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
+import javafx.scene.chart.PieChart;
+import javafx.util.Pair;
+
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
 
-/**
- *
- * @author ntu-user
- */
+
 public class sqliteDB {
     // Connection
     private String fileName = "jdbc:sqlite:comp20081.db";
-    private String dataBaseName = "COMP20081";
-    private String dataBaseTableName = "Users";
-    private int timeout = 30;
-    Connection connection = null;
 
     // Encryption
     private Random random = new SecureRandom();
@@ -43,6 +39,9 @@ public class sqliteDB {
     private int iterations = 10000;
     private int keylength = 256;
     private String saltValue;
+
+    // Logger
+    Logger logger;
     
     /**
      * @brief constructor - generates the salt if it doesn't exists or load it from the file .salt
@@ -50,6 +49,10 @@ public class sqliteDB {
 
     sqliteDB() {
         try {
+            // set up logger
+            logger = new Logger(".logFile.txt");
+
+            // set up salt file
             File fp = new File(".salt");
             if (!fp.exists()) {
                 saltValue = this.getSaltvalue(30);
@@ -62,183 +65,179 @@ public class sqliteDB {
                     saltValue = myReader.nextLine();
                 }
             }
+        } catch (FileNotFoundException fnfe) {
+            logger.log("Failed to open Log File '.logFile.txt'. Cause: %s", fnfe.getMessage());
         } catch (IOException e) {
-            e.printStackTrace();
-        }
-    }
-        
-    /**
-     * @brief create a new table
-     * @param tableName name of type String
-     */
-    public void createTable(String tableName) throws ClassNotFoundException {
-        try {
-            // create a database connection
-            Class.forName("org.sqlite.JDBC");
-            connection = DriverManager.getConnection(fileName);
-            var statement = connection.createStatement();
-            statement.setQueryTimeout(timeout);
-            statement.executeUpdate("create table if not exists " + tableName + "(id integer primary key autoincrement, name string, password string)");
-
-        } catch (SQLException ex) {
-            Logger.getLogger(sqliteDB.class.getName()).log(Level.SEVERE, null, ex);
-        } finally {
-            try {
-                if (connection != null) {
-                    connection.close();
-                }
-            } catch (SQLException e) {
-                // connection close failed.
-                System.err.println(e.getMessage());
-            }
+            logger.log("'.salt' File Missing. Failed to create Salt File. Cause: %s", e.getMessage());
         }
     }
 
-    /**
-     * @brief delete table
-     * @param tableName of type String
-     */
-    public void delTable(String tableName) throws ClassNotFoundException {
+    private Connection openConnection() {
         try {
-            // create a database connection
-            Class.forName("org.sqlite.JDBC");
-            connection = DriverManager.getConnection(fileName);
-            var statement = connection.createStatement();
-            statement.setQueryTimeout(timeout);
-            statement.executeUpdate("drop table if exists " + tableName);
-        } catch (SQLException ex) {
-            Logger.getLogger(sqliteDB.class.getName()).log(Level.SEVERE, null, ex);
-        } finally {
-            try {
-                if (connection != null) {
-                    connection.close();
-                }
-            } catch (SQLException e) {
-                // connection close failed.
-                System.err.println(e.getMessage());
+            // DriverManager: The basic service for managing a set of JDBC drivers.
+            DriverManager.setLoginTimeout(5);
+            Connection c = DriverManager.getConnection(fileName);
+            if (c != null) {
+                logger.log("Database Connection Successful");
+            } else {
+                logger.log("Failed to make Database connection. Cause? Unknown");
             }
+            return c;
+        } catch (SQLException e) {
+            logger.log("sqlite Connection Failed: " + e.getMessage());
+            return null;
         }
     }
 
-    /**
-     * @brief add data to the database method
-     * @param user name of type String
-     * @param password of type String
-     */
-        public void addDataToDB(String user, String password) throws InvalidKeySpecException, ClassNotFoundException {
+    public ResultSet retrieveTableData(String _table) {
+        String query = "select * from ?";
+        PreparedStatement ps = DatabaseConnector.prepareStatement(openConnection(), query,
+                new DatabaseConnector.Type[]{DatabaseConnector.Type.STRING}, new Object[]{_table});
+
+        ResultSet rs = null;
+
         try {
-            Class.forName("org.sqlite.JDBC");
-            connection = DriverManager.getConnection(fileName);
-            var statement = connection.createStatement();
-            statement.setQueryTimeout(timeout);
-//            System.out.println("Adding User: " + user + ", Password: " + password);
-            statement.executeUpdate("insert into " + dataBaseTableName + " (name, password) values('" + user + "','" + generateSecurePassword(password) + "')");
-        } catch (SQLException ex) {
-            Logger.getLogger(sqliteDB.class.getName()).log(Level.SEVERE, null, ex);
-        } finally {
-            try {
-                if (connection != null) {
-                    connection.close();
-                }
-            } catch (SQLException ex) {
-                Logger.getLogger(sqliteDB.class.getName()).log(Level.SEVERE, null, ex);
-            } finally {
-                try {
-                    if (connection != null) {
-                        connection.close();
-                    }
-                } catch (SQLException e) {
-                    // connection close failed.
-                    System.err.println(e.getMessage());
-                }
-            }
-        }
-    }
-
-    /**
-     * @brief get data from the Database method
-     * @retunr results as ResultSet
-     */
-    public ObservableList<User> getDataFromTable(String _tableName) throws ClassNotFoundException {
-        ObservableList<User> result = FXCollections.observableArrayList();
-        try {
-            Class.forName("org.sqlite.JDBC");
-            connection = DriverManager.getConnection(fileName);
-            var statement = connection.createStatement();
-            statement.setQueryTimeout(timeout);
-            ResultSet rs = statement.executeQuery("select * from " + this.dataBaseTableName);
-            while (rs.next()) {
-                // read the result set
-                result.add(new User(rs.getInt("id"), rs.getString("name"),
-                        rs.getBoolean("admin")));
-            }
-            
-        } catch (SQLException ex) {
-            Logger.getLogger(sqliteDB.class.getName()).log(Level.SEVERE, null, ex);
-        } finally {
-            try {
-                if (connection != null) {
-                    connection.close();
-                }
-            } catch (SQLException e) {
-                // connection close failed.
-                System.err.println(e.getMessage());
-            }
-        }
-        return result;
-    }
-
-    /**
-     * @brief decode password method
-     * @param user name as type String
-     * @param pass plain password of type String
-     * @return userID if the credentials are valid, otherwise -1
-     */
-
-    public int validateUser(String user, String pass) throws ClassNotFoundException {
-        try {
-            // connect to db
-            Class.forName("org.sqlite.JDBC");
-            connection = DriverManager.getConnection(fileName);
-
-            // Create statement
-            String query = "select userID from Users where user = ? and password = ?";
-            PreparedStatement ps = DatabaseConnector.prepareStatement(connection, query,
-                    new DatabaseConnector.Type[]{}, new Object[] {});
-
-            // Get userID
-            ResultSet rs = ps.executeQuery("select userID from " + this.dataBaseTableName + "where name = " );
-            if (rs.next()) return rs.getInt("userID");
-
+            rs = ps.executeQuery();
         } catch (SQLException sqle) {
-
-        } finally {
-            try {
-                if (connection != null) {
-                    connection.close();
-                }
-            } catch (SQLException e) {
-                // connection close failed.
-                System.err.println(e.getMessage());
-            }
+            logger.log("Failed to retrieve data for table %s, Cause: %s", _table, sqle.getMessage());
         }
 
-        return -1;
+        return rs;
+    }
+
+
+
+    public User registerUser(String _user, String _encPass, boolean _admin) {
+        String register = "insert into Users (name, password, admin) values (?,?,?)";
+        PreparedStatement ps = DatabaseConnector.prepareStatement(openConnection(), register,
+                new DatabaseConnector.Type[]{DatabaseConnector.Type.STRING, DatabaseConnector.Type.STRING, DatabaseConnector.Type.BOOLEAN},
+                new Object[]{_user, _encPass, _admin});
+
+        try {
+            ps.executeUpdate();
+        } catch (SQLException sqle) {
+            logger.log("Failed to register new User %s. Cause: %s", _user, sqle.getMessage());
+        }
+
+        Pair<Integer, Boolean> newUserInfo = validateUser(_user, _encPass);
+        if (newUserInfo.getKey() == -1) return null;
+        return new User(newUserInfo.getKey(), _user, newUserInfo.getValue());
+    }
+
+
+    public void removeUser(int _userID) {
+        String remove = "delete from Users where id = ?";
+        PreparedStatement ps = DatabaseConnector.prepareStatement(openConnection(), remove,
+                new DatabaseConnector.Type[]{DatabaseConnector.Type.INT}, new Object[]{_userID});
+
+        try {
+            ps.executeUpdate();
+        } catch (SQLException sqle) {
+            logger.log("Failed to remove UserID %s. Cause: %s", _userID, sqle.getMessage());
+        }
+    }
+
+
+    public Pair<Integer, Boolean> validateUser(String _user, String _pass) {
+        String query = "select id, admin from Users where name = ? and password = ?";
+        PreparedStatement ps = DatabaseConnector.prepareStatement(openConnection(), query,
+                new DatabaseConnector.Type[]{DatabaseConnector.Type.STRING, DatabaseConnector.Type.STRING},
+                new Object[] {_user, _pass});
+
+        Pair<Integer, Boolean> returnUser = new Pair<>(-1, false);
+
+        try {
+            ResultSet rs = ps.executeQuery();
+            if (rs.next()) {
+                returnUser = new Pair<>(rs.getInt("id"), rs.getBoolean("admin"));
+            }
+        } catch (SQLException sqle) {
+            logger.log("Failed to validate user %s. Cause: %s", _user, sqle.getMessage());
+        }
+
+        return returnUser;
     }
 
     public boolean getUserAdminPriv(int _userID) {
         String query = "select admin from Users where id = ? and admin = true";
-        PreparedStatement ps = DatabaseConnector.prepareStatement(connection, query,
+        PreparedStatement ps = DatabaseConnector.prepareStatement(openConnection(), query,
                 new DatabaseConnector.Type[]{DatabaseConnector.Type.INT}, new Object[]{_userID});
         ResultSet rs;
         try {
             rs = ps.executeQuery();
-            return (rs.next());
+            if (!rs.next()) return false; // no data
+            else return rs.getBoolean("admin");
         } catch (SQLException sqle) {
 
         }
         return false;
     }
+
+
+
+
+
+    public ObservableList<UserFile> getUserFiles(int _userID) {
+        ObservableList<UserFile> userFiles = FXCollections.observableArrayList();
+
+        String query = "select fileName, accessLevel from Files where ownerID = ?";
+        PreparedStatement ps = DatabaseConnector.prepareStatement(openConnection(), query,
+                new DatabaseConnector.Type[]{DatabaseConnector.Type.INT},
+                new Object[]{_userID});
+
+        ResultSet rs = null;
+        try {
+            rs = ps.executeQuery();
+            while (rs.next()) {
+                String fileName = rs.getString("fileName");
+                UserFile.AccessLevel accessLevel = UserFile.AccessLevel.values()[rs.getInt("accessLevel")];
+                userFiles.add(new UserFile(fileName, false, accessLevel));
+            }
+        } catch (SQLException sqle) {
+            logger.log("Failed to retrieve Files for user %d. Cause: %s", _userID, sqle.getMessage());
+        }
+
+        return userFiles;
+    }
+
+    public boolean fileExistsInRemote(int _userID, String _fileName) {
+        String query = "select fileName from Files where ownerID = ? and fileName = ? and remote = true";
+        PreparedStatement ps = DatabaseConnector.prepareStatement(openConnection(), query,
+                new DatabaseConnector.Type[]{DatabaseConnector.Type.INT, DatabaseConnector.Type.STRING},
+                new Object[]{_userID, _fileName});
+
+        ResultSet rs;
+
+        try {
+            rs = ps.executeQuery();
+            return rs.next(); // false if no record exists
+        } catch (SQLException sqle) {
+            logger.log("Failed to find User %d File %s. Cause: %s", _userID, _fileName, sqle.getMessage());
+            return false;
+        }
+    }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
     private String getSaltvalue(int length) {
         StringBuilder finalval = new StringBuilder(length);
