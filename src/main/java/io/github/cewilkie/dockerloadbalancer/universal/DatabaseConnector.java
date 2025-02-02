@@ -17,36 +17,32 @@ public class DatabaseConnector {
         STRING, INT, BOOLEAN
     }
 
-    public static PreparedStatement prepareStatement(Connection _connection, String _query, Type[] _types, Object[] _values) {
-        if (_connection == null) {
-            logger.log("Failed to prepare statement: %s. Cause: No Valid Connection", _query);
-            return null;
+    public static void prepareStatement(PreparedStatement _ps, String _query, Type[] _types, Object[] _values) {
+        if (_ps == null) {
+            logger.log("Failed to prepare statement: %s. Cause: No Valid Statement", _query);
+            return;
         }
 
         try {
-            PreparedStatement preparedStatement = _connection.prepareStatement(_query);
-
             int i = 1;
             for (Type type : _types) {
                 switch (type) {
                     case INT:
-                        preparedStatement.setInt(i, (Integer)_values[i-1]);
+                        _ps.setInt(i, (Integer)_values[i-1]);
                         break;
 
                     case STRING:
-                        preparedStatement.setString(i, (String)_values[i-1]);
+                        _ps.setString(i, (String)_values[i-1]);
                         break;
 
                     case BOOLEAN:
-                        preparedStatement.setBoolean(i, (Boolean)_values[i-1]);
+                        _ps.setBoolean(i, (Boolean)_values[i-1]);
                         break;
                 }
                 i++;
             }
-            return preparedStatement;
         } catch (SQLException sqle) {
             logger.log("Failed to prepare statement: %s. Cause: %s", _query, sqle.getMessage());
-            return null;
         }
     }
 }

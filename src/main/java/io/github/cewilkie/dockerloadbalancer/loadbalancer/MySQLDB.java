@@ -56,55 +56,49 @@ public class MySQLDB {
 
 
     public void UploadFileChunk(int _userID, String _fileName, int _serverID, int _chunkIndex) {
-        // Ensure that a record of the File exists
         String query = "select fileName from Files where ownerID = ? and fileName = ?";
-        PreparedStatement ps = DatabaseConnector.prepareStatement(openConnection(), query,
-                new Type[]{Type.INT, Type.STRING}, new Object[]{_userID, _fileName});
-        ResultSet file;
 
-        try {
-            file = ps.executeQuery();
-        } catch (SQLException | NullPointerException sqle) {
+        try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
+            DatabaseConnector.prepareStatement(ps, query,
+                    new Type[]{Type.INT, Type.STRING},
+                    new Object[]{_userID, _fileName});
+
+            ResultSet file = ps.executeQuery();
+            if (!file.next()) {
+                // if no fileName found, upload file info
+                String update = "insert into Files (ownerID, fileName, accessLevel) values (?, ?, -1)";
+                DatabaseConnector.prepareStatement(ps, update,
+                        new Type[]{Type.INT, Type.STRING},
+                        new Object[]{_userID, _fileName});
+                ps.executeUpdate();
+            }
+
+            // Upload FileChunk record
+            String update = "insert into FileChunks values (?,?,?,?)";
+            DatabaseConnector.prepareStatement(ps, update,
+                    new Type[]{Type.INT, Type.STRING, Type.INT, Type.INT},
+                    new Object[]{_userID, _fileName, _serverID, _chunkIndex});
+            ps.executeUpdate();
+
+        } catch (SQLException sqle) {
             logger.log("File %s Upload Failed. Failed to retrieve File Record. Cause: %s", _fileName, sqle.getMessage());
             return;
         }
 
-        // if no fileName found, upload file info
-        try {
-            if (!file.next()) {
-                String update = "insert into Files (ownerID, fileName, accessLevel) values (?, ?, -1)";
-                ps = DatabaseConnector.prepareStatement(openConnection(), update,
-                        new Type[]{Type.INT, Type.STRING}, new Object[]{_userID, _fileName});
-                ps.executeUpdate();
-            }
-        } catch (SQLException | NullPointerException sqle) {
-            logger.log("File %s Upload Failed. Failed to Upload File Record. Cause: %s", _fileName, sqle.getMessage());
-            return;
-        }
 
-        // Upload FileChunk record
-        String update = "insert into FileChunks values (?,?,?,?)";
-        ps = DatabaseConnector.prepareStatement(openConnection(), update,
-                new Type[]{Type.INT, Type.STRING, Type.INT, Type.INT},
-                new Object[]{_userID, _fileName, _serverID, _chunkIndex});
-        try {
-            ps.executeUpdate();
-        } catch (SQLException | NullPointerException sqle) {
-            logger.log("File %s Upload Failed. Failed to Upload File Chunk. Cause: %s", _fileName, sqle.getMessage());
-            return;
-        }
 
         logger.log("File %s Uploaded.", _fileName);
     }
 
     public ResultSet retrieveFiles(int _userID) {
         String query = "select fileName, accessLevel from Files where ownerID = ?";
-        PreparedStatement ps = DatabaseConnector.prepareStatement(openConnection(), query, new Type[]{Type.INT},
-                new Object[]{_userID});
-        ResultSet files;
-        try {
-            files = ps.executeQuery();
-            return files;
+
+        try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
+            DatabaseConnector.prepareStatement(ps, query,
+                    new Type[]{Type.INT},
+                    new Object[]{_userID});
+
+            return ps.executeQuery();
         } catch (SQLException | NullPointerException sqle) {
             logger.log("Failed to retrieve files for user %d. Cause: %s", _userID, sqle.getMessage());
             return null;
@@ -113,15 +107,14 @@ public class MySQLDB {
 
 
     public ResultSet retrieveFileChunks(int _userID, String _fileName) {
-        // Determine where chunks of file are stored
         String query = "select container, chunkIndex from FileChunks where ownerID = ? and fileName = ?";
-        PreparedStatement ps = DatabaseConnector.prepareStatement(openConnection(), query, new Type[]{Type.INT, Type.STRING},
-                new Object[]{_userID, _fileName});
 
-        ResultSet fileChunks;
-        try {
-            fileChunks = ps.executeQuery();
-            return fileChunks;
+        try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
+            DatabaseConnector.prepareStatement(ps, query,
+                    new Type[]{Type.INT, Type.STRING},
+                    new Object[]{_userID, _fileName});
+
+            return ps.executeQuery();
         } catch (SQLException | NullPointerException sqle) {
             logger.log("Failed to retrieve files for user %d. Cause: %s", _userID, sqle.getMessage());
             return null;
