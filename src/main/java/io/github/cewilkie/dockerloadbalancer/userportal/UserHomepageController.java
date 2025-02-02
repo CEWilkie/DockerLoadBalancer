@@ -3,7 +3,6 @@ package io.github.cewilkie.dockerloadbalancer.userportal;
 import io.github.cewilkie.dockerloadbalancer.loadbalancer.LoadBalancer;
 import io.github.cewilkie.dockerloadbalancer.universal.Logger;
 import javafx.collections.ObservableList;
-import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
@@ -13,14 +12,10 @@ import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 import javafx.scene.control.cell.PropertyValueFactory;
-import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 
-import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 
 public class UserHomepageController {
     // nonUI Elements
@@ -34,7 +29,7 @@ public class UserHomepageController {
     private Button uploadLocalFileButton, secondaryButton;
 
     @FXML
-    private TextField retrieveFileNameField, removeFileNameField;
+    private TextField retrieveFileNameField, removeFileNameField, uploadFileNameField;
 
     public UserHomepageController() {
         try {
@@ -42,11 +37,6 @@ public class UserHomepageController {
         } catch (FileNotFoundException fnfe) {
             System.out.printf("Failed to open Logger '.logFile.txt'. Cause: %s", fnfe.getMessage());
         }
-    }
-
-    @FXML
-    private void RefreshBtnHandler(ActionEvent event){
-
     }
         
     @FXML
@@ -62,6 +52,7 @@ public class UserHomepageController {
             FXMLLoader loader = new FXMLLoader();
             loader.setLocation(getClass().getResource("login.fxml"));
             Parent root = loader.load();
+
             Scene scene = new Scene(root, 640, 480);
             secondaryStage.setScene(scene);
             secondaryStage.setTitle("Login");
@@ -82,12 +73,22 @@ public class UserHomepageController {
         sqliteDB db = new sqliteDB();
         boolean isRemote = db.checkFileRemote(currentUser.getID(), fileName, new int[]{1, 2});
         if (!isRemote) {
-            UserInterfaceElements.dialogue("Failed to Retrieve File", "File specified is not remote.");
+            UserInterfaceElements.raiseError("Failed to Retrieve File", "File specified is not remote.");
+            return;
+        }
+
+        // Ensure user can access file
+        int creatorID = db.userHasFilePermissions(currentUser.getID(), fileName, new int[]{1, 3});
+        if (creatorID == -1) {
+            UserInterfaceElements.raiseError("Failed to Download File", "You do not have the write permissions required" +
+                    " to upload this file.");
             return;
         }
 
         currentUser.instructLoadBalancer(LoadBalancer.UserFunctions.DOWNLOAD_FILE, fileName);
-        logger.log("User %d has requested file %s from File Servers.", currentUser.getID(), fileName);
+        UserInterfaceElements.raiseConfirm("Requested File Successful", "The requested file will be " +
+                "automatically downloaded to your home directory soon");
+        logger.log("User %d has requested file %s from File Servers.", creatorID, fileName);
     }
 
     @FXML
@@ -99,7 +100,13 @@ public class UserHomepageController {
         sqliteDB db = new sqliteDB();
         boolean isRemote = db.checkFileRemote(currentUser.getID(), fileName, new int[]{1, 2});
         if (!isRemote) {
-            UserInterfaceElements.dialogue("Failed to Remove File", "File specified is not remote.");
+            UserInterfaceElements.raiseError("Failed to Remove File", "File specified is not remote.");
+            return;
+        }
+
+        // Ensure user is the creator of the file
+        if (!db.userOwnsFile(currentUser.getID(), fileName)) {
+            UserInterfaceElements.raiseError("Failed to Remove File", "Only the creator of files can remove them");
             return;
         }
 
@@ -109,22 +116,30 @@ public class UserHomepageController {
 
     @FXML
     private void uploadLocalFile() {
-        FileChooser fileChooser = new FileChooser();
-        fileChooser.setTitle("Select Local File for upload");
-        File selectedFile = fileChooser.showOpenDialog(uploadLocalFileButton.getScene().getWindow());
-        if(selectedFile == null) return; // no file provided
+        String fileName = uploadFileNameField.getText();
+        if(fileName.isBlank()) return; // no file provided
 
-        // Ensure file belongs to user
+        // Ensure file is locally stored
         sqliteDB db = new sqliteDB();
-        boolean isRemote = db.checkFileRemote(currentUser.getID(), selectedFile.getName(), new int[]{0, 2});
-        if (!isRemote) {
-            UserInterfaceElements.dialogue("Failed to Upload File", "File specified is not yours.");
+        boolean isLocal = db.checkFileRemote(currentUser.getID(), fileName, new int[]{0, 2});
+        if (!isLocal) {
+            UserInterfaceElements.raiseError("Failed to Upload File", "File specified is not stored locally!");
+            return;
+        }
+
+        // Ensure user has permissions to write to file, else cannot upload
+        int creatorID = db.userHasFilePermissions(currentUser.getID(), fileName, new int[]{2, 3});
+        if (creatorID == -1) {
+            UserInterfaceElements.raiseError("Failed to Upload File", "You do not have the write permissions required" +
+                    " to upload this file.");
             return;
         }
 
         // scp file to loadBalancer
-        // all files expected to be in Java Proj Root
-        ProcessBuilder transferFile = new ProcessBuilder("scp", selectedFile.getName(), "loadBalancer:~/NetBeansProjects/DockerLoadBalancer");
+        // uses absolute path of file to avoid issues with transfer from non-root files
+        // change destination file name to add prefix userID
+        String destination = "loadBalancer:~/NetBeansProjects/DockerLoadBalancer/" + creatorID + "_" + fileName;
+        ProcessBuilder transferFile = new ProcessBuilder("scp", fileName, destination);
         try {
             // scps the encrypted fileChunk into the load balancer
             Process process = transferFile.start();
@@ -135,19 +150,39 @@ public class UserHomepageController {
             }
         } catch (Exception e) {
             logger.log("Failed to upload file %s from UserPortal to LoadBalancer. Cause: %s",
-                    selectedFile.getName(), e.getMessage());
-            UserInterfaceElements.dialogue("Failed to Upload File", "file transfer process failed unexpectedly.");
+                    fileName, e.getMessage());
+            UserInterfaceElements.raiseError("Failed to Upload File", "file transfer process failed unexpectedly.");
             return;
         }
 
         // Instruct LoadBalancer
-        currentUser.instructLoadBalancer(LoadBalancer.UserFunctions.DOWNLOAD_FILE, selectedFile.getName());
-        logger.log("User %d has requested file %s to be uploaded to File Servers.", currentUser.getID(), selectedFile.getName());
+        currentUser.instructLoadBalancer(LoadBalancer.UserFunctions.DOWNLOAD_FILE, fileName);
+        logger.log("User %d has requested file %s to be uploaded to File Servers.", creatorID, fileName);
     }
 
     @FXML
     private void updateFileAccessPermissions() {
+        Stage secondaryStage = new Stage();
+        Stage primaryStage = (Stage) secondaryButton.getScene().getWindow();
+        try {
+            // Move To File Sharing Page
+            FXMLLoader loader = new FXMLLoader();
+            loader.setLocation(getClass().getResource("userfilesharepage.fxml"));
+            Parent root = loader.load();
 
+            // Initialise with current User
+            FileShareController controller = loader.getController();
+            controller.initialise(currentUser);
+
+            Scene scene = new Scene(root, 640, 480);
+            secondaryStage.setScene(scene);
+            secondaryStage.setTitle("Share Files");
+            secondaryStage.show();
+            primaryStage.close();
+
+        } catch (Exception e) {
+            logger.log("Failed to load File Permissions Page. Cause: %s", e.getMessage());
+        }
     }
 
     @FXML
@@ -171,9 +206,11 @@ public class UserHomepageController {
         local.setCellValueFactory(new PropertyValueFactory<>("local"));
         TableColumn<UserFile, String> accessLevel = new TableColumn<>("Access Level");
         accessLevel.setCellValueFactory(new PropertyValueFactory<>("accessLevel"));
+        TableColumn<UserFile, String> originalOwner = new TableColumn<>("Original Creator");
+        originalOwner.setCellValueFactory(new PropertyValueFactory<>("creatorName"));
 
         // Populates table with all Cloud / Local Files belonging to User
-        dataTableView.getColumns().addAll(fileName, local, accessLevel);
+        dataTableView.getColumns().addAll(fileName, local, accessLevel, originalOwner);
         dataTableView.getItems().addAll(userFiles);
     }
 }

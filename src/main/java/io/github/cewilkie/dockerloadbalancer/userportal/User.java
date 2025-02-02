@@ -30,11 +30,11 @@ public class User {
         isAdmin = _isAdmin;
 
         // open connection to loadBalancer
-        try {
-            userSocket = new Socket("loadBalancer", 23);
-        } catch (IOException e) {
-            logger.log("User Failed to open connection to LoadBalancer. Cause: %s", e.getMessage());
-        }
+//        try {
+//            userSocket = new Socket("loadBalancer", 23);
+//        } catch (IOException e) {
+//            logger.log("User Failed to open connection to LoadBalancer. Cause: %s", e.getMessage());
+//        }
     }
 
     public boolean instructLoadBalancer(LoadBalancer.UserFunctions _function, String _fileName) {

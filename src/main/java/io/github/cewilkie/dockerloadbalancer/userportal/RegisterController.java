@@ -109,24 +109,6 @@ public class RegisterController {
 
             dialogue("Registry of New User Successful",
                     "Registered new user " + newUser.getName());
-
-            // update users table
-            loader.setLocation(getClass().getResource("userhomepage.fxml"));
-            Parent root = loader.load();
-            Scene scene = new Scene(root, 640, 480);
-            secondaryStage.setScene(scene);
-
-            // Open to user page
-            UserHomepageController controller = loader.getController();
-            secondaryStage.setTitle("Show users");
-            controller.initialise(newUser);
-
-            String msg = "some data sent from Register Controller";
-            secondaryStage.setUserData(msg);
-
-            secondaryStage.show();
-            primaryStage.close();
-
         } catch (Exception e) {
             e.printStackTrace();
         }

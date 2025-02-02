@@ -1,19 +1,14 @@
 package io.github.cewilkie.dockerloadbalancer.userportal;
 
-import java.util.Optional;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXMLLoader;
-import javafx.scene.Group;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
-import javafx.scene.control.Alert;
-import javafx.scene.control.ButtonType;
 import javafx.stage.Stage;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
-import javafx.scene.paint.Color;
 
 public class LoginController {
 
@@ -76,7 +71,7 @@ public class LoginController {
                 primaryStage.close();
             }
             else{
-                UserInterfaceElements.dialogue("Invalid User Name / Password","Please try again!");
+                UserInterfaceElements.raiseError("Invalid User Name / Password","Please try again!");
             }
 
         } catch (Exception e) {

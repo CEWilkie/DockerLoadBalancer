@@ -11,12 +11,25 @@ import java.util.Optional;
 
 public class UserInterfaceElements {
 
-    public static void dialogue(String headerMsg, String contentMsg) {
+    public static void raiseError(String headerMsg, String contentMsg) {
         Stage secondaryStage = new Stage();
         Group root = new Group();
         Scene scene = new Scene(root, 300, 300, Color.DARKGRAY);
 
         Alert alert = new Alert(Alert.AlertType.ERROR);
+        alert.setTitle("Confirmation Dialog");
+        alert.setHeaderText(headerMsg);
+        alert.setContentText(contentMsg);
+
+        Optional<ButtonType> result = alert.showAndWait();
+    }
+
+    public static void raiseConfirm(String headerMsg, String contentMsg) {
+        Stage secondaryStage = new Stage();
+        Group root = new Group();
+        Scene scene = new Scene(root, 300, 300, Color.DARKGRAY);
+
+        Alert alert = new Alert(Alert.AlertType.INFORMATION);
         alert.setTitle("Confirmation Dialog");
         alert.setHeaderText(headerMsg);
         alert.setContentText(contentMsg);
