@@ -65,6 +65,85 @@ public class UserHomepageController {
     }
 
     @FXML
+    private void switchToInfoPage() {
+        Stage secondaryStage = new Stage();
+        Stage primaryStage = (Stage) secondaryButton.getScene().getWindow();
+        try {
+            // Return to Login page
+            FXMLLoader loader = new FXMLLoader();
+            loader.setLocation(getClass().getResource("userinfopage.fxml"));
+            Parent root = loader.load();
+
+            UserInfoPageController infoPageController = loader.getController();
+            infoPageController.initialise(currentUser);
+
+            Scene scene = new Scene(root, 640, 480);
+            secondaryStage.setScene(scene);
+            secondaryStage.setTitle("User Details for " + currentUser.getName());
+            secondaryStage.show();
+            primaryStage.close();
+
+            currentUser = null;
+        } catch (Exception e) {
+            logger.log("Failed to return to User Info Page. Cause: %s", e.getMessage());
+        }
+    }
+
+    @FXML
+    private void updateFileAccessPermissions() {
+        Stage secondaryStage = new Stage();
+        Stage primaryStage = (Stage) secondaryButton.getScene().getWindow();
+        try {
+            // Move To File Sharing Page
+            FXMLLoader loader = new FXMLLoader();
+            loader.setLocation(getClass().getResource("userfilesharepage.fxml"));
+            Parent root = loader.load();
+
+            // Initialise with current User
+            FileShareController controller = loader.getController();
+            controller.initialise(currentUser);
+
+            Scene scene = new Scene(root, 640, 480);
+            secondaryStage.setScene(scene);
+            secondaryStage.setTitle("Share Files");
+            secondaryStage.show();
+            primaryStage.close();
+
+        } catch (Exception e) {
+            logger.log("Failed to load File Permissions Page. Cause: %s", e.getMessage());
+        }
+    }
+
+    @FXML
+    private void userTerminalInterface() {
+
+    }
+
+
+    public void initialise(User _user) {
+        // Assign logged in user
+        currentUser = _user;
+
+        // Retrieve Cloud and Local User Files
+        sqliteDB myObj = new sqliteDB();
+        ObservableList<UserFile> userFiles = myObj.getUserFiles(currentUser.getID());
+
+        // File, Local or Remote, Access Level
+        TableColumn<UserFile, String> fileName = new TableColumn<>("FileName");
+        fileName.setCellValueFactory(new PropertyValueFactory<>("name"));
+        TableColumn<UserFile, String> local = new TableColumn<>("Local File?");
+        local.setCellValueFactory(new PropertyValueFactory<>("local"));
+        TableColumn<UserFile, String> accessLevel = new TableColumn<>("Access Level");
+        accessLevel.setCellValueFactory(new PropertyValueFactory<>("accessLevel"));
+        TableColumn<UserFile, String> originalOwner = new TableColumn<>("Original Creator");
+        originalOwner.setCellValueFactory(new PropertyValueFactory<>("creatorName"));
+
+        // Populates table with all Cloud / Local Files belonging to User
+        dataTableView.getColumns().addAll(fileName, local, accessLevel, originalOwner);
+        dataTableView.getItems().addAll(userFiles);
+    }
+
+    @FXML
     private void retrieveCloudFile() {
         String fileName = retrieveFileNameField.getText();
         if (fileName.isBlank()) return; // no filename provided
@@ -158,59 +237,5 @@ public class UserHomepageController {
         // Instruct LoadBalancer
         currentUser.instructLoadBalancer(LoadBalancer.UserFunctions.DOWNLOAD_FILE, fileName);
         logger.log("User %d has requested file %s to be uploaded to File Servers.", creatorID, fileName);
-    }
-
-    @FXML
-    private void updateFileAccessPermissions() {
-        Stage secondaryStage = new Stage();
-        Stage primaryStage = (Stage) secondaryButton.getScene().getWindow();
-        try {
-            // Move To File Sharing Page
-            FXMLLoader loader = new FXMLLoader();
-            loader.setLocation(getClass().getResource("userfilesharepage.fxml"));
-            Parent root = loader.load();
-
-            // Initialise with current User
-            FileShareController controller = loader.getController();
-            controller.initialise(currentUser);
-
-            Scene scene = new Scene(root, 640, 480);
-            secondaryStage.setScene(scene);
-            secondaryStage.setTitle("Share Files");
-            secondaryStage.show();
-            primaryStage.close();
-
-        } catch (Exception e) {
-            logger.log("Failed to load File Permissions Page. Cause: %s", e.getMessage());
-        }
-    }
-
-    @FXML
-    private void userTerminalInterface() {
-
-    }
-
-
-    public void initialise(User _user) {
-        // Assign logged in user
-        currentUser = _user;
-
-        // Retrieve Cloud and Local User Files
-        sqliteDB myObj = new sqliteDB();
-        ObservableList<UserFile> userFiles = myObj.getUserFiles(currentUser.getID());
-
-        // File, Local or Remote, Access Level
-        TableColumn<UserFile, String> fileName = new TableColumn<>("FileName");
-        fileName.setCellValueFactory(new PropertyValueFactory<>("name"));
-        TableColumn<UserFile, String> local = new TableColumn<>("Local File?");
-        local.setCellValueFactory(new PropertyValueFactory<>("local"));
-        TableColumn<UserFile, String> accessLevel = new TableColumn<>("Access Level");
-        accessLevel.setCellValueFactory(new PropertyValueFactory<>("accessLevel"));
-        TableColumn<UserFile, String> originalOwner = new TableColumn<>("Original Creator");
-        originalOwner.setCellValueFactory(new PropertyValueFactory<>("creatorName"));
-
-        // Populates table with all Cloud / Local Files belonging to User
-        dataTableView.getColumns().addAll(fileName, local, accessLevel, originalOwner);
-        dataTableView.getItems().addAll(userFiles);
     }
 }

@@ -1,5 +1,6 @@
 package io.github.cewilkie.dockerloadbalancer.userportal;
 
+import io.github.cewilkie.dockerloadbalancer.universal.Logger;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.event.ActionEvent;
@@ -10,7 +11,18 @@ import javafx.stage.Stage;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
 
+import java.io.FileNotFoundException;
+
 public class LoginController {
+    Logger logger;
+
+    public LoginController() {
+        try {
+            logger = new Logger(".logFile.txt");
+        } catch (FileNotFoundException fnfe) {
+            System.out.printf("Failed to create LogFile for LoginController. Cause: %s\n", fnfe.getMessage());
+        }
+    }
 
     @FXML
     private Button registerBtn;
@@ -50,7 +62,6 @@ public class LoginController {
         Stage secondaryStage = new Stage();
         Stage primaryStage = (Stage) registerBtn.getScene().getWindow();
         try {
-            sqliteDB myObj = new sqliteDB();
             String[] credentials = {userTextField.getText(), passPasswordField.getText()};
 
             User user = User.attemptLogin(credentials[0], credentials[1]);
@@ -69,6 +80,8 @@ public class LoginController {
                 secondaryStage.setUserData(msg);
                 secondaryStage.show();
                 primaryStage.close();
+
+                logger.log("User %d has logged in", user.getID());
             }
             else{
                 UserInterfaceElements.raiseError("Invalid User Name / Password","Please try again!");

@@ -41,7 +41,7 @@
          <children>
               <Button fx:id="secondaryButton" alignment="CENTER" onAction="#switchToPrimary" text="Logout" />
             <Button fx:id="userTerminalButton" mnemonicParsing="false" onAction="#userTerminalInterface" text="User Terminal" GridPane.columnIndex="2" />
-            <Button mnemonicParsing="false" text="Update User Account" GridPane.columnIndex="1" />
+            <Button mnemonicParsing="false" onAction="#switchToInfoPage" text="Update User Account" GridPane.columnIndex="1" />
          </children>
       </GridPane>
     </children>
