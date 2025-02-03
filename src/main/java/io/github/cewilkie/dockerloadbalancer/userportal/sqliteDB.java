@@ -22,6 +22,7 @@ import io.github.cewilkie.dockerloadbalancer.universal.DatabaseConnector;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.util.Pair;
+import org.sqlite.SQLiteConfig;
 
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
@@ -73,8 +74,11 @@ public class sqliteDB {
     private Connection openConnection() {
         try {
             // DriverManager: The basic service for managing a set of JDBC drivers.
+            SQLiteConfig config = new SQLiteConfig();
+            config.enforceForeignKeys(true);
+
             DriverManager.setLoginTimeout(5);
-            Connection c = DriverManager.getConnection(fileName);
+            Connection c = DriverManager.getConnection(fileName, config.toProperties());
             if (c != null) {
 //                logger.log("Database Connection Successful");
             } else {
@@ -112,7 +116,8 @@ public class sqliteDB {
 
         try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(remove)) {
             DatabaseConnector.prepareStatement(ps, remove,
-                    new DatabaseConnector.Type[]{DatabaseConnector.Type.INT}, new Object[]{_userID});
+                    new DatabaseConnector.Type[]{DatabaseConnector.Type.INT},
+                    new Object[]{_userID});
 
             ps.executeUpdate();
         } catch (SQLException sqle) {
@@ -120,6 +125,33 @@ public class sqliteDB {
         }
     }
 
+    public void userChangeName(int _userID, String _newName) {
+        String update = "update Users set name = ? where id = ?";
+
+        try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(update)) {
+            DatabaseConnector.prepareStatement(ps, update,
+                    new DatabaseConnector.Type[]{DatabaseConnector.Type.STRING, DatabaseConnector.Type.INT},
+                    new Object[]{_newName, _userID});
+
+            ps.executeUpdate();
+        } catch (SQLException sqle) {
+            logger.log("Failed to Change UserID %d Name to %s. Cause: %s", _userID, _newName, sqle.getMessage());
+        }
+    }
+
+    public void userChangePassword(int _userID, String _password) {
+        String update = "update Users set password = ? where id = ?";
+
+        try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(update)) {
+            DatabaseConnector.prepareStatement(ps, update,
+                    new DatabaseConnector.Type[]{DatabaseConnector.Type.STRING, DatabaseConnector.Type.INT},
+                    new Object[]{_password, _userID});
+
+            ps.executeUpdate();
+        } catch (SQLException sqle) {
+            logger.log("Failed to Change UserID %d Password. Cause: %s", _userID, sqle.getMessage());
+        }
+    }
 
     public Pair<Integer, Boolean> validateUser(String _user, String _pass) {
         String query = "select id, admin from Users where name = ? and password = ?";
