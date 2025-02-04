@@ -116,7 +116,27 @@ public class UserHomepageController {
 
     @FXML
     private void userTerminalInterface() {
+        Stage secondaryStage = new Stage();
+        Stage primaryStage = (Stage) secondaryButton.getScene().getWindow();
+        try {
+            // Move To Terminal Interface Page
+            FXMLLoader loader = new FXMLLoader();
+            loader.setLocation(getClass().getResource("userterminalpage.fxml"));
+            Parent root = loader.load();
 
+            // Initialise with current User
+            TerminalInterfaceController controller = loader.getController();
+            controller.initialise(currentUser);
+
+            Scene scene = new Scene(root, 640, 480);
+            secondaryStage.setScene(scene);
+            secondaryStage.setTitle("Share Files");
+            secondaryStage.show();
+            primaryStage.close();
+
+        } catch (Exception e) {
+            logger.log("Failed to load User Terminal Page. Cause: %s", e.getMessage());
+        }
     }
 
 

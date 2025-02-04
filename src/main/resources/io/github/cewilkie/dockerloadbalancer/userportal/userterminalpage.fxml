@@ -1,14 +1,59 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<?import java.lang.*?>
-<?import java.util.*?>
-<?import javafx.scene.*?>
 <?import javafx.scene.control.*?>
 <?import javafx.scene.layout.*?>
 
-<AnchorPane xmlns="http://javafx.com/javafx"
-            xmlns:fx="http://javafx.com/fxml"
-            fx:controller="io.github.cewilkie.dockerloadbalancer.userportal.TerminalInterfaceController"
-            prefHeight="400.0" prefWidth="600.0">
-
+<AnchorPane prefHeight="400.0" prefWidth="600.0" xmlns="http://javafx.com/javafx/11.0.14-internal" xmlns:fx="http://javafx.com/fxml/1" fx:controller="io.github.cewilkie.dockerloadbalancer.userportal.TerminalInterfaceController">
+   <children>
+      <TextArea fx:id="commandOutput" editable="false" layoutX="14.0" layoutY="124.0" prefHeight="247.0" prefWidth="410.0" promptText="Terminal Interface will show up here!" wrapText="true" />
+      <GridPane layoutX="14.0" layoutY="34.0" prefHeight="90.0" prefWidth="410.0">
+        <columnConstraints>
+          <ColumnConstraints hgrow="SOMETIMES" maxWidth="383.0" minWidth="10.0" prefWidth="206.0" />
+          <ColumnConstraints halignment="RIGHT" hgrow="SOMETIMES" maxWidth="212.0" minWidth="10.0" prefWidth="204.0" />
+        </columnConstraints>
+        <rowConstraints>
+          <RowConstraints minHeight="10.0" prefHeight="30.0" vgrow="SOMETIMES" />
+          <RowConstraints minHeight="10.0" prefHeight="30.0" vgrow="SOMETIMES" />
+          <RowConstraints minHeight="10.0" prefHeight="30.0" vgrow="SOMETIMES" />
+        </rowConstraints>
+         <children>
+            <TextField fx:id="commandInput" promptText="Enter Command" GridPane.columnSpan="2" GridPane.rowIndex="2" />
+            <Button fx:id="commandButton" mnemonicParsing="false" onAction="#executeCommand" text="Go" GridPane.columnIndex="1" GridPane.rowIndex="2" />
+            <Label text="Enter a command here:" GridPane.rowIndex="1" />
+            <ComboBox fx:id="containerSelection" prefWidth="219.0" promptText="Select Remote" GridPane.columnIndex="1" />
+            <Label text="Operate in Remote Container:" />
+         </children>
+      </GridPane>
+      <GridPane layoutX="437.0" layoutY="34.0" prefHeight="337.0" prefWidth="153.0">
+        <columnConstraints>
+          <ColumnConstraints hgrow="SOMETIMES" minWidth="10.0" prefWidth="100.0" />
+          <ColumnConstraints hgrow="SOMETIMES" minWidth="10.0" prefWidth="100.0" />
+        </columnConstraints>
+        <rowConstraints>
+          <RowConstraints minHeight="10.0" prefHeight="30.0" vgrow="SOMETIMES" />
+          <RowConstraints minHeight="10.0" prefHeight="30.0" vgrow="SOMETIMES" />
+          <RowConstraints minHeight="10.0" prefHeight="30.0" vgrow="SOMETIMES" />
+            <RowConstraints minHeight="10.0" prefHeight="30.0" vgrow="SOMETIMES" />
+            <RowConstraints minHeight="10.0" prefHeight="30.0" vgrow="SOMETIMES" />
+            <RowConstraints minHeight="10.0" prefHeight="30.0" vgrow="SOMETIMES" />
+            <RowConstraints minHeight="10.0" prefHeight="30.0" vgrow="SOMETIMES" />
+            <RowConstraints minHeight="10.0" prefHeight="30.0" vgrow="SOMETIMES" />
+            <RowConstraints minHeight="10.0" prefHeight="30.0" vgrow="SOMETIMES" />
+            <RowConstraints minHeight="10.0" prefHeight="30.0" vgrow="SOMETIMES" />
+            <RowConstraints minHeight="10.0" prefHeight="30.0" vgrow="SOMETIMES" />
+        </rowConstraints>
+         <children>
+            <Label text="Your Available Commands:" GridPane.columnSpan="2" />
+            <Label text="ls" GridPane.rowIndex="1" />
+            <Label text="mv" GridPane.rowIndex="2" />
+            <Label text="mkdir" GridPane.rowIndex="4" />
+            <Label text="cp" GridPane.rowIndex="3" />
+            <Label text="ps" GridPane.columnIndex="1" GridPane.rowIndex="1" />
+            <Label text="tree" GridPane.columnIndex="1" GridPane.rowIndex="2" />
+            <Label text="whoami" GridPane.columnIndex="1" GridPane.rowIndex="3" />
+            <Label text="nano" GridPane.columnIndex="1" GridPane.rowIndex="4" />
+            <Button mnemonicParsing="false" onAction="#returnToHomepage" text="Return to Homepage" GridPane.columnSpan="2" GridPane.rowIndex="10" />
+         </children>
+      </GridPane>
+   </children>
 </AnchorPane>
