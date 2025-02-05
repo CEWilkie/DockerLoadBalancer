@@ -3,6 +3,7 @@ package io.github.cewilkie.dockerloadbalancer.loadbalancer;
 import io.github.cewilkie.dockerloadbalancer.universal.DatabaseConnector;
 import io.github.cewilkie.dockerloadbalancer.universal.DatabaseConnector.Type;
 import io.github.cewilkie.dockerloadbalancer.universal.Logger;
+import javafx.util.Pair;
 
 import java.io.FileNotFoundException;
 import java.sql.Connection;
@@ -10,6 +11,7 @@ import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
 
 
 public class MySQLDB {
@@ -42,7 +44,7 @@ public class MySQLDB {
             DriverManager.setLoginTimeout(5);
             Connection c = DriverManager.getConnection("jdbc:mysql://localhost/"+databaseName+"?useSSL=false", userName, password);
             if (c != null) {
-                logger.log("Database Connection Successful");
+                //
             } else {
                 logger.log("Failed to make Database connection");
             }
@@ -90,34 +92,28 @@ public class MySQLDB {
         logger.log("File %s Uploaded.", _fileName);
     }
 
-    public ResultSet retrieveFiles(int _userID) {
-        String query = "select fileName, accessLevel from Files where ownerID = ?";
-
-        try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
-            DatabaseConnector.prepareStatement(ps, query,
-                    new Type[]{Type.INT},
-                    new Object[]{_userID});
-
-            return ps.executeQuery();
-        } catch (SQLException | NullPointerException sqle) {
-            logger.log("Failed to retrieve files for user %d. Cause: %s", _userID, sqle.getMessage());
-            return null;
-        }
-    }
-
-
-    public ResultSet retrieveFileChunks(int _userID, String _fileName) {
+    public ArrayList<Pair<Integer, Integer>> retrieveFileChunks(int _userID, String _fileName) {
         String query = "select container, chunkIndex from FileChunks where ownerID = ? and fileName = ?";
+
+        ArrayList<Pair<Integer, Integer>> containerIndexPairs = new ArrayList<>();
 
         try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
             DatabaseConnector.prepareStatement(ps, query,
                     new Type[]{Type.INT, Type.STRING},
                     new Object[]{_userID, _fileName});
 
-            return ps.executeQuery();
+            ResultSet rs = ps.executeQuery();
+            while (rs.next()) {
+                int container = rs.getInt("container");
+                int index = rs.getInt("chunkIndex");
+                Pair<Integer, Integer> ci = new Pair<>(container, index);
+            }
+
+            return containerIndexPairs;
+
         } catch (SQLException | NullPointerException sqle) {
             logger.log("Failed to retrieve files for user %d. Cause: %s", _userID, sqle.getMessage());
-            return null;
+            return containerIndexPairs;
         }
     }
 

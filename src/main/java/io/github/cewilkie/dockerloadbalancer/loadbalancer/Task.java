@@ -19,7 +19,13 @@ public class Task {
     }
 
     boolean hasStarted() { return startTime != 0L; }
-    void StartTask() { 
+    void StartTask() {
+        // Attempt to lock File
+//        MySQLDB db = new MySQLDB();
+
+
+
+
         startTime = System.currentTimeMillis(); 
         lastProcessingTime = startTime;
     }

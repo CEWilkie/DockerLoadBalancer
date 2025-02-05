@@ -20,7 +20,7 @@
             <TextField fx:id="commandInput" promptText="Enter Command" GridPane.columnSpan="2" GridPane.rowIndex="2" />
             <Button fx:id="commandButton" mnemonicParsing="false" onAction="#executeCommand" text="Go" GridPane.columnIndex="1" GridPane.rowIndex="2" />
             <Label text="Enter a command here:" GridPane.rowIndex="1" />
-            <ComboBox fx:id="containerSelection" prefWidth="219.0" promptText="Select Remote" GridPane.columnIndex="1" />
+            <ComboBox fx:id="containerSelection" onAction="#openRemoteFromSelection" prefWidth="219.0" promptText="Select Remote" GridPane.columnIndex="1" />
             <Label text="Operate in Remote Container:" />
          </children>
       </GridPane>

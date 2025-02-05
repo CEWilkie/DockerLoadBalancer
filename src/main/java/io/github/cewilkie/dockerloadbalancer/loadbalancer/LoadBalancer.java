@@ -1,10 +1,12 @@
 package io.github.cewilkie.dockerloadbalancer.loadbalancer;
 
 import io.github.cewilkie.dockerloadbalancer.universal.Logger;
+import javafx.util.Pair;
 
 import java.io.*;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.sql.Array;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.*;
@@ -463,26 +465,22 @@ public class LoadBalancer {
 
     private void CreateDownloadTasks(Instruction _instruction) {
         // Retrieve the file's chunks + fileServer locations from sql database
-        ResultSet chunks = mySQLDB.retrieveFileChunks(_instruction.userID, _instruction.fileName + _instruction.extension);
+        ArrayList<Pair<Integer, Integer>> chunks;
+        chunks = mySQLDB.retrieveFileChunks(_instruction.userID, _instruction.fileName + _instruction.extension);
 
         List<DownloadTask> downloadTasks = new ArrayList<>();
         List<Integer> containerIDs = new ArrayList<>();
 
-        try {
-            // Create tasks for each chunk, chunks stored as format: [userID]_[fileOriginalName][chunkNumber].en
-            while (chunks.next()) {
-                int container = chunks.getInt("container");
-                int index = chunks.getInt("chunkIndex");
-                int processingTime = taskTimeRandom.nextInt(60) + 30;
-                String chunkName = _instruction.userID + "_" + _instruction.fileName + index + ".en";
-                DownloadTask newTask = new DownloadTask(_instruction, chunkName, index, processingTime);
+        // Create tasks for each chunk, chunks stored as format: [userID]_[fileOriginalName][chunkNumber].en
+        for (var ciPair : chunks) {
+            int container = ciPair.getKey();
+            int index = ciPair.getValue();
+            int processingTime = taskTimeRandom.nextInt(60) + 30;
+            String chunkName = _instruction.userID + "_" + _instruction.fileName + index + ".en";
+            DownloadTask newTask = new DownloadTask(_instruction, chunkName, index, processingTime);
 
-                downloadTasks.add(newTask);
-                containerIDs.add(container);
-            }
-        } catch (SQLException sqle) {
-            logger.log("Error retrieving file Chunks: %s", sqle.getMessage());
-            return;
+            downloadTasks.add(newTask);
+            containerIDs.add(container);
         }
         
         if (downloadTasks.isEmpty()) {

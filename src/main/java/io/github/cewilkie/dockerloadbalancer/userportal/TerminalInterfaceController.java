@@ -1,8 +1,6 @@
 package io.github.cewilkie.dockerloadbalancer.userportal;
 
-import com.jcraft.jsch.JSch;
-import com.jcraft.jsch.JSchException;
-import com.jcraft.jsch.Session;
+import com.jcraft.jsch.*;
 import io.github.cewilkie.dockerloadbalancer.universal.Logger;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
@@ -17,6 +15,8 @@ import javafx.stage.Stage;
 import java.io.*;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
@@ -30,9 +30,13 @@ public class TerminalInterfaceController {
     @FXML private TextArea commandOutput;
     @FXML private Button commandButton;
 
-    private String[] validCommands = new String[]{
+    private final String[] validCommands = new String[]{
             "ls", "mv", "cp", "cd", "mkdir", "ps", "whoami", "tree", "nano", "rm"
     };
+
+    private ArrayList<String> validContainers = new ArrayList<>(
+            Arrays.asList("Local", "LoadBalancer", "fileContainer1", "fileContainer2", "fileContainer3",
+                    "fileContainer4"));
 
     public TerminalInterfaceController() {
         try {
@@ -71,19 +75,30 @@ public class TerminalInterfaceController {
     public void initialise(User _currentUser) {
         currentUser = _currentUser;
 
-        // populate containerSelection
-        containerSelection.getItems().clear();
-        containerSelection.getItems().addAll("Local", "Load Balancer");
-
         // set working directory (and make if not exists)
         workingDirectory = new File("" + currentUser.getID());
-        if (workingDirectory.isDirectory()) return;
-
-        if (!workingDirectory.mkdir()) {
-            logger.log("Failed to Set/Create User %d 's Working Directory", currentUser.getID());
+        if (!workingDirectory.isDirectory()) {
+            if (!workingDirectory.mkdir()) {
+                logger.log("Failed to Set/Create User %d 's Working Directory", currentUser.getID());
+            }
         }
-
+        
+        // Reset command output
+        commandInput.clear();
+        commandOutput.clear();
         writeOutput("");
+
+        // Populate containerSelection
+        containerSelection.getItems().clear();
+        containerSelection.setValue(validContainers.get(0));
+        if (currentUser.isAdmin()) {
+            containerSelection.getItems().addAll(validContainers);
+        }
+    }
+
+    @FXML
+    private void openRemoteFromSelection() {
+        System.out.printf("%s", containerSelection.getValue());
     }
 
     @FXML
@@ -95,35 +110,44 @@ public class TerminalInterfaceController {
             return;
         }
 
-        // split cmd, check valid
-        String cmdArg = commandStr.split("\\s", 2)[0];
-        boolean valid = false;
-        for (String cmd : validCommands) {
-            if (Objects.equals(cmd, cmdArg)) {
-                valid = true;
-                break;
+        // Admin is executing remotely (container != "Local")
+        if (currentUser.isAdmin() && !containerSelection.getValue().equals(validContainers.get(0))) {
+            // Executing in fileContainer?
+            if (!containerSelection.getValue().equals(validContainers.get(1))) {
+                commandStr = String.format("ssh root@%s %s", containerSelection.getValue(), commandStr);
             }
-        }
 
-        if (!valid) {
-            UserInterfaceElements.raiseError("Invalid Command",
-                    "Please use the valid commands shown on the right");
+            executeRemoteCommand(commandStr);
+            commandInput.clear();
             return;
         }
 
-        // Do command
-        // nano, mv, cp, mkdir
+        // Executing locally
+        switch (commandStr.split("\\s", 2)[0]) {
+            case "ls":
+            case "tree":
+            case "ps":
+            case "mkdir":
+                executeCommand(commandStr);
+                break;
 
-        if (Objects.equals(cmdArg, "ls")) executeCommand(commandStr);
-//        else if (Objects.equals(cmdArg, "tree")) executeCommand(commandStr);
-        else if (Objects.equals(cmdArg, "ps")) executeCommand(commandStr);
-        else if (Objects.equals(cmdArg, "whoami")) whoami();
-        else if (Objects.equals(cmdArg, "cd")) cd(commandStr);
-        else if (Objects.equals(cmdArg, "mkdir")) executeCommand(commandStr);
-        else if (Objects.equals(cmdArg, "mv")) mv(commandStr);
-        else if (Objects.equals(cmdArg, "cp")) cp(commandStr);
-        else if (Objects.equals(cmdArg, "nano")) nano(commandStr);
-        else if (Objects.equals(cmdArg, "rm")) rm(commandStr);
+            case "whoami": whoami();
+                break;
+            case "cd": cd(commandStr);
+                break;
+            case "mv": mv(commandStr);
+                break;
+            case "cp": cp(commandStr);
+                break;
+            case "rm": rm(commandStr);
+                break;
+            case "nano": nano(commandStr);
+                break;
+
+            default:
+                UserInterfaceElements.raiseError("Invalid Command",
+                        "Please use the valid commands shown on the right");
+        }
 
         commandInput.clear();
     }
@@ -215,22 +239,51 @@ public class TerminalInterfaceController {
         }
     }
 
-    private void executeRemoteCommand(String _remoteName, String _commandStr) {
+    private Session openRemoteConnection() {
+        String[] remoteArgs = "ntu-user@loadBalancer".split("@", 2);
         JSch remoteExecutor = new JSch();
-        Session session;
-
-        String[] remoteArgs = _remoteName.split("@", 2);
+        Session remoteSession;
 
         try {
             // set host and ssh links for container
             remoteExecutor.setKnownHosts("/home/ntu-user/.ssh/known_hosts");
-            session = remoteExecutor.getSession(remoteArgs[0], remoteArgs[1], 22);
-            session.setPassword("ntu-user");
+            remoteSession = remoteExecutor.getSession(remoteArgs[0], remoteArgs[1], 22);
+            remoteSession.setPassword("ntu-user");
 
-            // Connect to remote
-            session.connect();
+            // Connect to loadBalancer and open cmd execution channel
+            remoteSession.connect(5000);
+            return remoteSession;
         } catch (JSchException je) {
-            return;
+            return null;
+        }
+    }
+
+    private void executeRemoteCommand(String _commandStr) {
+        Session session = openRemoteConnection();
+
+        try {
+            if (session == null) throw new JSchException("");
+
+            // Open cmd execute channel and set command
+            Channel exec = session.openChannel("exec");
+            ((ChannelExec) exec).setCommand(_commandStr);
+            exec.setInputStream(null);
+            ((ChannelExec) exec).setErrStream(System.err);
+
+            exec.connect();
+
+            // Get Process output
+            InputStream is = exec.getInputStream();
+            BufferedInputStream br = new BufferedInputStream(is);
+            writeOutput(new String(br.readAllBytes()));
+
+            exec.disconnect();
+        } catch (JSchException je) {
+            writeOutput("ERROR: Failed to make remote connection. Cause: " + je.getMessage());
+        } catch (IOException e) {
+            writeOutput("ERROR: Failed to obtain results. Cause: " + e.getMessage());
+        } finally {
+            if (session != null) session.disconnect();
         }
     }
 
