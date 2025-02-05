@@ -362,6 +362,30 @@ public class sqliteDB {
         return -1;
     }
 
+    public int getUserFilePermissions(int _userID, String _fileName) {
+        String query = "select accessLevel from Files where ownerID = ? and fileName = ?";
+
+        try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
+            DatabaseConnector.prepareStatement(ps, query,
+                    new DatabaseConnector.Type[]{DatabaseConnector.Type.INT, DatabaseConnector.Type.STRING},
+                    new Object[]{_userID, _fileName});
+
+            ResultSet rs = ps.executeQuery();
+            if (!rs.next()) {
+                UserInterfaceElements.raiseError("Error!", "The File Requested: " + _fileName +
+                        " was not found in the database. Suggested Actions: try refreshing the database.");
+                return -1;
+            }
+
+            // retrieve value for 'accessLevel'
+            return rs.getInt("accessLevel");
+        } catch (SQLException sqle) {
+            logger.log("Error occured whilst attempting to determine if File exists Locally. Cause: %s",
+                    sqle.getMessage());
+            return -1;
+        }
+    }
+
     public boolean checkFileRemote(int _userID, String _fileName, int[] _remoteValues) {
         // remote: 0 = local, 1 = remote, 2 = local/remote
         String query = "select remote from Files where ownerID = ? and fileName = ?";
@@ -395,6 +419,24 @@ public class sqliteDB {
         }
 
         return match;
+    }
+
+    public boolean updateFileRemote(int _userID, String _fileName, int _remote) {
+        // remote: 0 = local, 1 = remote, 2 = local/remote
+        String update = "update Files set remote = ? where ownerID = ? and fileName = ?";
+
+        try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(update)) {
+            DatabaseConnector.prepareStatement(ps, update,
+                    new DatabaseConnector.Type[]{DatabaseConnector.Type.INT, DatabaseConnector.Type.INT, DatabaseConnector.Type.STRING},
+                    new Object[]{_userID, _fileName, _remote});
+
+            ps.executeUpdate();
+            return true;
+        } catch (SQLException sqle) {
+            logger.log("Failed to update remote value for User %d File %s. Cause: %s", _userID, _fileName,
+                    sqle.getMessage());
+            return false;
+        }
     }
 
     public boolean userOwnsFile(int _userID, String _fileName) {

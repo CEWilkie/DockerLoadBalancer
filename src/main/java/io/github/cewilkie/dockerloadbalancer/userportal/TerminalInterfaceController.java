@@ -15,6 +15,8 @@ import javafx.scene.control.TextField;
 import javafx.stage.Stage;
 
 import java.io.*;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
@@ -29,7 +31,7 @@ public class TerminalInterfaceController {
     @FXML private Button commandButton;
 
     private String[] validCommands = new String[]{
-            "ls", "mv", "cp", "cd", "mkdir", "ps", "whoami", "tree", "nano"
+            "ls", "mv", "cp", "cd", "mkdir", "ps", "whoami", "tree", "nano", "rm"
     };
 
     public TerminalInterfaceController() {
@@ -51,7 +53,7 @@ public class TerminalInterfaceController {
             Parent root = loader.load();
 
             // Initialise with current User
-            FileShareController controller = loader.getController();
+            UserHomepageController controller = loader.getController();
             controller.initialise(currentUser);
 
             Scene scene = new Scene(root, 640, 480);
@@ -112,15 +114,16 @@ public class TerminalInterfaceController {
         // Do command
         // nano, mv, cp, mkdir
 
-        if (Objects.equals(cmdArg, "ls")) executeCommand("wsl " + commandStr);
+        if (Objects.equals(cmdArg, "ls")) executeCommand(commandStr);
 //        else if (Objects.equals(cmdArg, "tree")) executeCommand(commandStr);
-        else if (Objects.equals(cmdArg, "ps")) executeCommand("wsl " + commandStr);
+        else if (Objects.equals(cmdArg, "ps")) executeCommand(commandStr);
         else if (Objects.equals(cmdArg, "whoami")) whoami();
         else if (Objects.equals(cmdArg, "cd")) cd(commandStr);
-        else if (Objects.equals(cmdArg, "mkdir")) executeCommand("wsl " + commandStr);
+        else if (Objects.equals(cmdArg, "mkdir")) executeCommand(commandStr);
         else if (Objects.equals(cmdArg, "mv")) mv(commandStr);
         else if (Objects.equals(cmdArg, "cp")) cp(commandStr);
         else if (Objects.equals(cmdArg, "nano")) nano(commandStr);
+        else if (Objects.equals(cmdArg, "rm")) rm(commandStr);
 
         commandInput.clear();
     }
@@ -128,18 +131,61 @@ public class TerminalInterfaceController {
     private String currentDirectoryStr() {
         // split abs path on userDir
         String workingPath =  workingDirectory.getAbsolutePath().split("" + currentUser.getID(), 2)[1];
-        return String.format("%d\\%s", currentUser.getID(), workingPath);
+        if (workingPath.isEmpty())
+            return String.format("%d", currentUser.getID());
+        else
+            return String.format("%d/%s", currentUser.getID(), workingPath);
     }
 
     private void writeCommand(String _commandStr) {
         // split abs path on userDir
-        commandOutput.appendText(String.format("%s #%s\n", currentDirectoryStr(), _commandStr));
+        commandOutput.appendText(String.format("%s\n", _commandStr));
         commandOutput.setScrollTop(1.0); // scroll to bottom
     }
 
     private void writeOutput(String _msg) {
-        commandOutput.appendText(String.format("%s #%s\n", currentDirectoryStr(), _msg));
+        commandOutput.appendText(String.format("%s%s #", _msg, currentDirectoryStr()));
         commandOutput.setScrollTop(1.0); // scroll to bottom
+    }
+
+    private File makeValidDirectory(String _path) {
+        // Handle moving through tree
+        String[] moves = _path.split("/");
+        File validDir = new File(workingDirectory.getAbsolutePath());
+
+        for (String move : moves) {
+            // Move to parent dir only if not at root dir
+            if (move.equals("..")) {
+                if (!validDir.getName().equals("" + currentUser.getID()))
+                    validDir = validDir.getParentFile();
+            }
+
+            // Move to subdir
+            else {
+                File subDir = new File(Paths.get(validDir.getAbsolutePath(), move).toUri());
+                if (subDir.isDirectory()) {
+                    validDir = subDir;
+                }
+
+                // invalid directory name. FileNames at end of dirPath are still considered valid but
+                // wont change directory to fileName
+                else if (move.equals(moves[moves.length - 1]) || subDir.isFile())
+                    return validDir; // End of path, return parent dir of file
+                else
+                    return null; // not end of path, bad path. Return null
+            }
+        }
+
+        return validDir;
+    }
+
+    private File makeValidFile(String _path) {
+        File dir = makeValidDirectory(_path);
+        if (dir == null) return null;
+
+        String fileName = Paths.get(_path).getFileName().toString();
+        Path filePath = Paths.get(dir.getAbsolutePath(), fileName);
+        return new File(filePath.toUri());
     }
 
     private boolean executeCommand(String _commandStr) {
@@ -205,41 +251,192 @@ public class TerminalInterfaceController {
         }
 
         // Handle moving through tree
-        String[] moves = args[1].split("/");
-        for (String move : moves) {
-            // Move to parent dir only if not at root dir
-            if (move.equals("..")) {
-                if (!workingDirectory.getName().equals("" + currentUser.getID()))
-                    workingDirectory = workingDirectory.getParentFile();
-            }
-
-            // Move to subdir
-            else {
-                File workingDir = new File(workingDirectory.getAbsolutePath() + "/" + move);
-                if (workingDir.isDirectory()) {
-                    workingDirectory = workingDir;
-                }
-                else {
-                    writeOutput("Directory " + workingDir.getName() + " not found");
-                    break;
-                }
-            }
-        }
+        File validDir = makeValidDirectory(args[1]);
+        if (validDir == null)
+            writeOutput("ERROR: Invalid Directory");
+        else
+            workingDirectory = validDir;
 
         writeOutput("");
     }
 
     private void mv(String _commandStr) {
+        String[] args = _commandStr.split("\\s+", 3);
 
-    }
+        File original = makeValidFile(args[1]);
+        File destination = makeValidFile(args[2]);
 
-    private void cp(String _commandStr) {
+        // Ensure can find file
+        if (original == null || destination == null || !original.exists()) {
+            writeOutput("ERROR: Failed to find file specified");
+            return;
+        }
 
-    }
+        // Is destination not a directory ? (means file name change)
+        if (!destination.isDirectory()) {
+            // Create new record for file
+            sqliteDB db = new sqliteDB();
+            boolean recordMade = db.addUserFile(currentUser.getID(), destination.getName(), 3,
+                    0, currentUser.getID());
+            if (!recordMade) {
+                writeOutput("ERROR: Failed to make record of new file name");
+                return;
+            }
 
-    private void nano(String _commandStr) {
+            // Update record of old file name
+            boolean localRemote = db.checkFileRemote(currentUser.getID(), original.getName(), new int[]{2});
+            if (!localRemote) { // no remote copy of file, remove record
+                db.removeUserFile(currentUser.getID(), original.getName());
+            }
+            else db.updateFileRemote(currentUser.getID(), original.getName(), 1);
+
+        }
+
         executeCommand(_commandStr);
     }
 
+    private void cp(String _commandStr) {
+        String[] args = _commandStr.split("\\s+", 3);
 
+        File original = makeValidFile(args[1]);
+        File copy = makeValidFile(args[2]);
+
+        // Ensure can find file
+        if (original == null || copy == null || !original.exists()) {
+            writeOutput("ERROR: Failed to find file specified");
+            return;
+        }
+
+        // Ensure copy has unique name
+        sqliteDB db = new sqliteDB();
+        boolean fileAlreadyExists = db.fileExists(currentUser.getID(), copy.getName());
+        if (original.getName().equals(copy.getName()) || fileAlreadyExists) {
+            writeOutput("ERROR: File copy must have unique name");
+            return;
+        }
+
+        // make copy
+        boolean success = db.addUserFile(currentUser.getID(), copy.getName(), 3,
+                0, currentUser.getID());
+        if (!success) {
+            writeOutput("ERROR: Failed to make Record of new File");
+            return;
+        }
+
+        executeCommand(_commandStr);
+    }
+
+    private void rm(String _commandStr) {
+        String fileToRemove = _commandStr.split("\\s+", 2)[1];
+
+        File removeFile = makeValidFile(fileToRemove);
+        if (removeFile == null || !removeFile.exists()) {
+            writeOutput("ERROR: Failed to find file specified");
+            return;
+        }
+
+        sqliteDB db = new sqliteDB();
+
+        // Update record if remote file exists
+        boolean localRemote = db.checkFileRemote(currentUser.getID(), removeFile.getName(), new int[]{2});
+        if (!localRemote) { // no remote copy of file, remove record
+            db.removeUserFile(currentUser.getID(), removeFile.getName());
+        }
+        else db.updateFileRemote(currentUser.getID(), removeFile.getName(), 1);
+        executeCommand(_commandStr);
+    }
+
+    private void nano(String _commandStr) {
+
+        // Check valid directory path (remains in user dirs)
+        String path = _commandStr.split("\\s+")[1].strip();
+        File dir = makeValidDirectory(path);
+        if (dir == null) {
+            writeOutput("ERROR: Invalid Directory");
+            return;
+        }
+
+        // get file name, check unique
+        File file = new File(workingDirectory.getAbsolutePath() + "/" + path);
+        sqliteDB db = new sqliteDB();
+        boolean exists = db.fileExists(currentUser.getID(), file.getName());
+
+        // File Record doesnt exist, create new file:
+        if (!exists) {
+            boolean success = db.addUserFile(currentUser.getID(), file.getName(), 3,
+                    0, currentUser.getID());
+            if (!success) {
+                UserInterfaceElements.raiseError("Failed to Create New File",
+                        "An unexpected error occured");
+                writeOutput("ERROR: Failed to Create File Record");
+                return;
+            }
+
+            // Create file if not created
+            try {
+                file.createNewFile();
+            } catch (IOException e) {
+                logger.log("Failed to create new file: %s for user %d. Cause: %s",
+                        file.getName(), currentUser.getID(), e.getMessage());
+                // dont exit early, nano may still create file successfully
+            }
+        }
+
+        // File Record already exists, is it local?
+        boolean local = db.checkFileRemote(currentUser.getID(), file.getName(), new int[]{0});
+        if (!local) {
+            UserInterfaceElements.raiseError("File Not Local", "Please download the file to access it " +
+                    "locally");
+            writeOutput("ERROR: File Not Local.");
+            return;
+        }
+
+        // File is local, does path match?
+        if (!file.exists()) {
+            // path not to local file copy of File in records
+            writeOutput("ERROR: File with name '" + file + "' already exists, but not at this location.");
+            return;
+        }
+
+        // Ensure user has permissions for opening the file
+        if (exists) {
+            int accessLevel = db.getUserFilePermissions(currentUser.getID(), file.getName());
+            if (accessLevel == -1 || accessLevel >= UserFile.AccessLevel.values().length) {
+                writeOutput("ERROR: Invalid Access Level: " + accessLevel + ". Sharing User must fix.");
+            }
+
+            UserFile.AccessLevel level = UserFile.AccessLevel.values()[accessLevel];
+            switch (level) {
+                case READWRITE:
+                    break;
+
+                case READONLY:
+                    _commandStr += " -v";
+                    break;
+
+                case WRITEONLY:
+                    writeOutput("This is a write-only file.. if nano opens it you will read it!");
+                    return;
+
+                default: // HIDDEN
+                    writeOutput("File Hidden");
+                    return;
+            }
+        }
+
+
+        ProcessBuilder process = new ProcessBuilder("terminator", "-e", _commandStr);
+        process.directory(workingDirectory);
+
+        try {
+            Process p = process.start();
+            if (!p.waitFor(3L, TimeUnit.SECONDS)) {
+                byte[] errBytes = p.getErrorStream().readAllBytes();
+                String errStr = new String(errBytes);
+                throw new IOException(errStr);
+            }
+        } catch (Exception e) {
+            writeCommand("ERROR: " + e.getMessage());
+        }
+    }
 }
