@@ -483,7 +483,7 @@ public class LoadBalancer {
     private void CreateDownloadTasks(Instruction _instruction) {
         // Retrieve the file's chunks + fileServer locations from sql database
         ArrayList<Pair<Integer, Integer>> chunks;
-        chunks = mySQLDB.retrieveFileChunks(_instruction.userID, _instruction.fileName + _instruction.extension);
+        chunks = mySQLDB.retrieveFileChunks(_instruction.userID, _instruction.getFileName());
 
         List<Task> downloadTasks = new ArrayList<>();
         List<Integer> containerIDs = new ArrayList<>();
@@ -547,7 +547,7 @@ public class LoadBalancer {
             return;
         }
 
-        // Merge into file of format [userID]_[fileOriginalName][chunkNumber].type
+        // Merge into file of format [userID]_[fileOriginalName].type
         String fileName = FileEncrypter.decryptFile(Integer.toString(_task.instruction.userID),
                 _task.instruction.fileName, _task.instruction.extension, _task.getNumChunks());
         if (fileName.isEmpty()) {
@@ -555,8 +555,9 @@ public class LoadBalancer {
             return;
         }
 
-        // scp file from loadBalancer into userPortal local
-        ProcessBuilder fileTransfer = new ProcessBuilder("scp", fileName, "userPortal:~/NetBeansProjects/DockerLoadBalancer");
+        // scp file from loadBalancer into userPortal local as [fileOriginalName].type
+        String destination = "userPortal:~/" + _task.instruction.userID + "/" + _task.instruction.getFileName();
+        ProcessBuilder fileTransfer = new ProcessBuilder("scp", fileName, destination);
 
         try {
             // scps the encrypted fileChunk into the loadBalancer
@@ -644,10 +645,6 @@ public class LoadBalancer {
                     _task.chunkName, _task.fileServerID, e.getMessage());
             return;
         }
-
-
-
-
 
         logger.log("Completed Task: Remove file %s.", _task.instruction.fileName + _task.instruction.extension);
     }
