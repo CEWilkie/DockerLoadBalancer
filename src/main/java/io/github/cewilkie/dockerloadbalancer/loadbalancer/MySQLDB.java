@@ -55,8 +55,6 @@ public class MySQLDB {
         }
     }
 
-
-
     public void UploadFileChunk(int _userID, String _fileName, int _serverID, int _chunkIndex) {
         String query = "select fileName from Files where ownerID = ? and fileName = ?";
 
@@ -86,10 +84,76 @@ public class MySQLDB {
             logger.log("File %s Upload Failed. Failed to retrieve File Record. Cause: %s", _fileName, sqle.getMessage());
             return;
         }
-
-
-
         logger.log("File %s Uploaded.", _fileName);
+    }
+
+    public boolean attemptLockFile(int _userID, String _fileName, LoadBalancer.FileStatus _status) {
+        String query = "select status from Files where ownerID = ? and fileName = ?";
+        String update = "update Files set status = ? where ownerID = ? and fileName = ?";
+
+        try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
+            DatabaseConnector.prepareStatement(ps, query,
+                    new Type[]{Type.INT, Type.STRING},
+                    new Object[]{_userID, _fileName});
+
+            ResultSet rs = ps.executeQuery();
+            if (!rs.next()) return false; // No such file
+
+            if (_status.ordinal() == rs.getInt("status")) return true; // Already locked under same action
+            else if (LoadBalancer.FileStatus.STABLE.ordinal() == rs.getInt("status")) {
+                // File is Lockable -> Lock file
+                PreparedStatement psu = c.prepareStatement(update);
+                DatabaseConnector.prepareStatement(psu, update,
+                        new Type[]{Type.INT, Type.INT, Type.STRING},
+                        new Object[]{_status.ordinal(), _userID, _fileName}
+                        );
+
+                psu.executeUpdate();
+                psu.close();
+                return true;
+            }
+            else return false; // Already locked by another process
+
+        } catch (SQLException | NullPointerException sqle) {
+            logger.log("Failed to retrieve status for File %s user %d. Cause: %s", _fileName,
+                    _userID, sqle.getMessage());
+            return false;
+        }
+    }
+
+    public boolean canLockFile(int _userID, String _fileName, LoadBalancer.FileStatus _status) {
+        String query = "select status from Files where ownerID = ? and fileName = ?";
+
+        try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
+            DatabaseConnector.prepareStatement(ps, query,
+                    new Type[]{Type.INT, Type.STRING},
+                    new Object[]{_userID, _fileName});
+
+            ResultSet rs = ps.executeQuery();
+            if (!rs.next()) return false;
+            if (_status.ordinal() == rs.getInt("status")) return true; // Already locked under same action
+            else return LoadBalancer.FileStatus.STABLE.ordinal() == rs.getInt("status"); // Not locked, and is lockable
+        } catch (SQLException | NullPointerException sqle) {
+            logger.log("Failed to retrieve status for File %s user %d. Cause: %s", _fileName,
+                    _userID, sqle.getMessage());
+            return false;
+        }
+    }
+
+    public void unlockFile(int _userID, String _fileName) {
+        String update = "update Files set status = ? where ownerID = ? and fileName = ?";
+
+        try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(update)) {
+            DatabaseConnector.prepareStatement(ps, update,
+                    new Type[]{Type.INT, Type.INT, Type.STRING},
+                    new Object[]{LoadBalancer.FileStatus.STABLE.ordinal(), _userID, _fileName});
+
+            ps.executeUpdate();
+
+        } catch (SQLException | NullPointerException sqle) {
+            logger.log("Failed to retrieve status for File %s user %d. Cause: %s", _fileName,
+                    _userID, sqle.getMessage());
+        }
     }
 
     public ArrayList<Pair<Integer, Integer>> retrieveFileChunks(int _userID, String _fileName) {
@@ -116,5 +180,8 @@ public class MySQLDB {
             return containerIndexPairs;
         }
     }
+
+
+
 
 }
