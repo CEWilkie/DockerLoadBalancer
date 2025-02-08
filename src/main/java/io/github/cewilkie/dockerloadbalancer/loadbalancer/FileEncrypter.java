@@ -28,31 +28,34 @@ public class FileEncrypter {
     returns number of chunks created from a file
      */
 
-    public static ArrayList<String> encryptFile(File _fileToEncrypt, String _prefix) throws IOException {
-        String filePathToEncrypt = _fileToEncrypt.getPath();
-        String fileName = _fileToEncrypt.getName().split("\\.", 2)[0];
-        long fileSize = _fileToEncrypt.length();
-        int chunkSize = 25000; // n bytes
-        int chunks = 0;
+    public static ArrayList<String> encryptFile(String _fileName, int _userID) throws IOException {
+        // Local File Exists
+        File encryptingFile = new File(_userID + "_" + _fileName);
+        if (!encryptingFile.exists()) throw new IOException("No Such File " + encryptingFile.getName());
+
+        String fileName = _fileName.split("\\.", 2)[0]; // remove extension
+        long fileSize = encryptingFile.length();
+        int chunkSize = 2000; // n bytes per chunk
+        int chunks = 0; 
 
         ArrayList<String> fileChunks = new ArrayList<>();
         if (fileSize == 0) { // if for whatever reason the file being uploaded is 0 bytes
-            fileChunks.add(_prefix + "_" + fileName + 1 + ".en");
+            fileChunks.add(_userID + "_" + fileName + 1 + ".en");
             File fileChunk = new File(fileChunks.get(0));
             fileChunk.createNewFile();
             return fileChunks;
         }
 
         // Get input stream to read file contents into chunks
-        FileInputStream fis = new FileInputStream(_fileToEncrypt);
+        FileInputStream fis = new FileInputStream(encryptingFile);
 
         while (fileSize > 0L) {
             chunks++;
-            // Create File for fileChunk
+            // Create File for fileChunk, chunk index starts at 1
             // format: [userID]_[fileOriginalName][chunkNumber].en
             String chunkName = fileName + chunks + ".en";
             fileChunks.add(chunkName);
-            File fileChunk = new File(_prefix + "_" + chunkName);
+            File fileChunk = new File(_userID + "_" + chunkName);
             fileChunk.createNewFile();
 
             // Encrypt Chunk
@@ -61,6 +64,7 @@ public class FileEncrypter {
             // Write Chunk
             FileOutputStream chunkWriter = new FileOutputStream(fileChunk);
             chunkWriter.write(encryptedBytes);
+            chunkWriter.flush();
 
             // next chunk?
             fileSize -= chunkSize;
@@ -69,14 +73,14 @@ public class FileEncrypter {
         return fileChunks;
     }
 
-    public static String decryptFile(String _prefix, String _fileName, String _extension, int _numChunks) {
+    public static String decryptFile(int _userID, String _fileName, String _extension, int _numChunks) {
         ArrayList<byte[]> fileBytes = new ArrayList<>() {};
 
         // Retrieve all chunkBytes into fileBytes
         // chunk indexing starts at 1
         for (int i = 1; i < _numChunks + 1; i++) {
-            // Read chunkBytes of files [userID]_[fileOriginalName][chunkNumber].type
-            String chunkName = _prefix + "_" + _fileName + i + ".en";
+            // Read chunkBytes of files [userID]_[fileOriginalName][chunkNumber].en
+            String chunkName = _userID + "_" + _fileName + i + ".en";
             try (FileInputStream fis = new FileInputStream(chunkName)) {
                 byte[] chunkBytes = fis.readAllBytes();
 
@@ -91,7 +95,7 @@ public class FileEncrypter {
         }
 
         // Create new file for decrypted bytes
-        String composedFileName = _prefix + "_" + _fileName + _extension;
+        String composedFileName = _userID + "_" + _fileName + _extension;
         File decryptedFile = new File(composedFileName);
         try {
             decryptedFile.createNewFile();
