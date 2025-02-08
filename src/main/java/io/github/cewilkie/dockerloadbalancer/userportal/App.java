@@ -1,6 +1,10 @@
 package io.github.cewilkie.dockerloadbalancer.userportal;
 
-import io.github.cewilkie.dockerloadbalancer.loadbalancer.LoadBalancer;
+import com.jcraft.jsch.Channel;
+import com.jcraft.jsch.ChannelExec;
+import com.jcraft.jsch.JSch;
+import com.jcraft.jsch.JSchException;
+import com.jcraft.jsch.Session;
 import javafx.application.Application;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
@@ -31,8 +35,6 @@ public class App extends Application {
     }
 
     public static void main(String[] args) {
-
         launch(args);
-
     }
 }

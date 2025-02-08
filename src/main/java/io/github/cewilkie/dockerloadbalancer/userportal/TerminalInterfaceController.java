@@ -75,8 +75,9 @@ public class TerminalInterfaceController {
     public void initialise(User _currentUser) {
         currentUser = _currentUser;
 
-        // set working directory (and make if not exists)
-        workingDirectory = new File("" + currentUser.getID());
+        // set working directory (and make if not exists) to ~/[userID]
+        Paths.get("~/", "" + currentUser.getID());
+        workingDirectory = new File("../../" + currentUser.getID());
         if (!workingDirectory.isDirectory()) {
             if (!workingDirectory.mkdir()) {
                 logger.log("Failed to Set/Create User %d 's Working Directory", currentUser.getID());
@@ -128,6 +129,7 @@ public class TerminalInterfaceController {
             case "tree":
             case "ps":
             case "mkdir":
+                writeCommand(commandStr);
                 executeCommand(commandStr);
                 break;
 
@@ -213,8 +215,6 @@ public class TerminalInterfaceController {
     }
 
     private boolean executeCommand(String _commandStr) {
-        writeCommand(_commandStr);
-
         String[] args = _commandStr.split("\\s+");
         ProcessBuilder process = new ProcessBuilder(args);
         process.directory(workingDirectory);
@@ -288,7 +288,7 @@ public class TerminalInterfaceController {
     }
 
     private void whoami() {
-        String result = String.format("[%s | ID] | [%s | %d]",
+        String result = String.format("[%s | ID] | [%s | %d]\n",
                 (currentUser.isAdmin() ? "ADMIN" : "USER"), currentUser.getName(), currentUser.getID());
         writeCommand("whoami");
         writeOutput(result);
@@ -314,6 +314,7 @@ public class TerminalInterfaceController {
     }
 
     private void mv(String _commandStr) {
+        writeCommand(_commandStr);
         String[] args = _commandStr.split("\\s+", 3);
 
         File original = makeValidFile(args[1]);
@@ -349,6 +350,7 @@ public class TerminalInterfaceController {
     }
 
     private void cp(String _commandStr) {
+        writeCommand(_commandStr);
         String[] args = _commandStr.split("\\s+", 3);
 
         File original = makeValidFile(args[1]);
@@ -380,6 +382,7 @@ public class TerminalInterfaceController {
     }
 
     private void rm(String _commandStr) {
+        writeCommand(_commandStr);
         String fileToRemove = _commandStr.split("\\s+", 2)[1];
 
         File removeFile = makeValidFile(fileToRemove);
@@ -400,7 +403,8 @@ public class TerminalInterfaceController {
     }
 
     private void nano(String _commandStr) {
-
+        writeCommand(_commandStr);
+        
         // Check valid directory path (remains in user dirs)
         String path = _commandStr.split("\\s+")[1].strip();
         File dir = makeValidDirectory(path);
@@ -484,9 +488,9 @@ public class TerminalInterfaceController {
         try {
             Process p = process.start();
             if (!p.waitFor(3L, TimeUnit.SECONDS)) {
-                byte[] errBytes = p.getErrorStream().readAllBytes();
-                String errStr = new String(errBytes);
-                throw new IOException(errStr);
+//                byte[] errBytes = p.getErrorStream().readAllBytes();
+//                String errStr = new String(errBytes);
+//                throw new IOException(errStr);
             }
         } catch (Exception e) {
             writeCommand("ERROR: " + e.getMessage());

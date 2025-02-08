@@ -2,7 +2,7 @@ package io.github.cewilkie.dockerloadbalancer.userportal;
 
 public class UserFile {
     private String name;
-    private boolean isLocal;
+    private int isRemote;
     private int ownerID;
     private String ownerName;
     private String creatorName = "You";
@@ -12,9 +12,9 @@ public class UserFile {
         HIDDEN, READONLY, WRITEONLY, READWRITE
     }
 
-    public UserFile(String _name, boolean _local, AccessLevel _accessLevel) {
+    public UserFile(String _name, int _remote, AccessLevel _accessLevel) {
         name = _name;
-        isLocal = _local;
+        isRemote = _remote;
         accessLevel = _accessLevel;
     }
 
@@ -28,7 +28,7 @@ public class UserFile {
     }
 
     public String getName() { return name; }
-    public String getLocal() { return (isLocal ? "Yes" : "No"); }
+    public String getLocal() { return (isRemote == 0 ? "Only Local" : (isRemote == 1 ? "Only Remote" : "Local & Remote") ); }
     public String getAccessLevel() { return accessLevel.toString(); }
     public String getCreatorName() { return creatorName; }
     public String getOwnerName() { return ownerName; }

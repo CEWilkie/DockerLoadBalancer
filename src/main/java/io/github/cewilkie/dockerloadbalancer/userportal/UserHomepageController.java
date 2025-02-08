@@ -2,6 +2,7 @@ package io.github.cewilkie.dockerloadbalancer.userportal;
 
 import io.github.cewilkie.dockerloadbalancer.loadbalancer.LoadBalancer;
 import io.github.cewilkie.dockerloadbalancer.universal.Logger;
+import java.io.File;
 import javafx.collections.ObservableList;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
@@ -43,6 +44,7 @@ public class UserHomepageController {
     private void switchToPrimary() {
         // effectively log out
         logger.log("User %s has Logged Out.", currentUser.getID());
+        currentUser.logOut();
         currentUser = null;
 
         Stage secondaryStage = new Stage();
@@ -218,27 +220,33 @@ public class UserHomepageController {
         String fileName = uploadFileNameField.getText();
         if(fileName.isBlank()) return; // no file provided
 
-        // Ensure file is locally stored
-        sqliteDB db = new sqliteDB();
-        boolean isLocal = db.checkFileRemote(currentUser.getID(), fileName, new int[]{0, 2});
-        if (!isLocal) {
-            UserInterfaceElements.raiseError("Failed to Upload File", "File specified is not stored locally!");
-            return;
+        File userFile = new File("../../" + currentUser.getID() + "/" + fileName);
+        if (!userFile.exists()) {
+            UserInterfaceElements.raiseError("Failed to find File", 
+                    "Please ensure you use a relative path for the file from your userDirectory root");
         }
+        
+        // Ensure file is locally stored (non-req)
+        sqliteDB db = new sqliteDB();
+//        boolean isLocal = db.checkFileRemote(currentUser.getID(), userFile.getName(), new int[]{0, 2});
+//        if (!isLocal) {
+//            UserInterfaceElements.raiseError("Failed to Upload File", "File specified is not stored locally!");
+//            return;
+//        }
 
         // Ensure user has permissions to write to file, else cannot upload
-        int creatorID = db.userHasFilePermissions(currentUser.getID(), fileName, new int[]{2, 3});
+        int creatorID = db.userHasFilePermissions(currentUser.getID(), userFile.getName(), new int[]{2, 3});
         if (creatorID == -1) {
             UserInterfaceElements.raiseError("Failed to Upload File", "You do not have the write permissions required" +
                     " to upload this file.");
             return;
         }
-
+        
         // scp file to loadBalancer
         // uses absolute path of file to avoid issues with transfer from non-root files
         // change destination file name to add prefix userID
-        String destination = "loadBalancer:~/NetBeansProjects/DockerLoadBalancer/" + creatorID + "_" + fileName;
-        ProcessBuilder transferFile = new ProcessBuilder("scp", fileName, destination);
+        String destination = "loadBalancer:~/NetBeansProjects/DockerLoadBalancer/" + creatorID + "_" + userFile.getName();
+        ProcessBuilder transferFile = new ProcessBuilder("scp", userFile.getAbsolutePath(), destination);
         try {
             // scps the encrypted fileChunk into the load balancer
             Process process = transferFile.start();
@@ -250,12 +258,13 @@ public class UserHomepageController {
         } catch (Exception e) {
             logger.log("Failed to upload file %s from UserPortal to LoadBalancer. Cause: %s",
                     fileName, e.getMessage());
-            UserInterfaceElements.raiseError("Failed to Upload File", "file transfer process failed unexpectedly.");
+            UserInterfaceElements.raiseError("Failed to Upload File", "An unexpected error occured whilst attempting to transfer");
             return;
         }
 
         // Instruct LoadBalancer
-        currentUser.instructLoadBalancer(LoadBalancer.UserFunctions.DOWNLOAD_FILE, fileName);
-        logger.log("User %d has requested file %s to be uploaded to File Servers.", creatorID, fileName);
+        currentUser.instructLoadBalancer(LoadBalancer.UserFunctions.UPLOAD_FILE, userFile.getName());
+        logger.log("User %d has requested file %s to be uploaded to File Servers.", creatorID, userFile.getName());
+        UserInterfaceElements.raiseConfirm("Upload Sent!", "");
     }
 }

@@ -261,7 +261,7 @@ public class sqliteDB {
     }
 
     public ObservableList<UserFile> getUserFiles(int _userID) {
-        String query = "select fileName, accessLevel, creatorID, name from Files, Users where ownerID = ? and creatorID = id";
+        String query = "select fileName, accessLevel, remote, creatorID, name from Files, Users where ownerID = ? and creatorID = id";
         ObservableList<UserFile> userFiles = FXCollections.observableArrayList();
 
         try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
@@ -273,8 +273,9 @@ public class sqliteDB {
             while (rs.next()) {
                 String fileName = rs.getString("fileName");
                 UserFile.AccessLevel accessLevel = UserFile.AccessLevel.values()[rs.getInt("accessLevel")];
-
-                UserFile file = new UserFile(fileName, false, accessLevel);
+                int remote = rs.getInt("remote");
+                
+                UserFile file = new UserFile(fileName, remote, accessLevel);
                 if (rs.getInt("creatorID") != _userID) file.setCreator(rs.getString("name"));
                 userFiles.add(file);
             }
@@ -286,7 +287,7 @@ public class sqliteDB {
     }
 
     public ObservableList<UserFile> getSharedFiles(int _creatorID) {
-        String query = "select ownerID, name, fileName, accessLevel from Files, Users where creatorID = ? and creatorID != ownerID and ownerID = id";
+        String query = "select ownerID, name, fileName, remote, accessLevel from Files, Users where creatorID = ? and creatorID != ownerID and ownerID = id";
         ObservableList<UserFile> userFiles = FXCollections.observableArrayList();
 
         try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
@@ -297,8 +298,9 @@ public class sqliteDB {
             while (rs.next()) {
                 String fileName = rs.getString("fileName");
                 UserFile.AccessLevel accessLevel = UserFile.AccessLevel.values()[rs.getInt("accessLevel")];
-
-                UserFile file = new UserFile(fileName, false, accessLevel);
+                int remote = rs.getInt("remote");
+                
+                UserFile file = new UserFile(fileName, remote, accessLevel);
                 file.setOwner(rs.getInt("ownerID"), rs.getString("name"));
                 userFiles.add(file);
             }
