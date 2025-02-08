@@ -213,7 +213,6 @@ public class LoadBalancer {
                 String containerStatus = "fc %d has %d Tasks for Times: %f Curr %f Total\n";
                 String formatted = String.format(containerStatus, server.getContainerID(), server.getIncomingRequests(),
                         serverTask.processingTime, server.getIncomingTaskTime());
-                
                 logStr.append(formatted);
             }
             if (!thisLogEmpty) {
@@ -376,7 +375,7 @@ public class LoadBalancer {
                 AwaitUserConnection();
                 return result;
             }
-                              
+            
             // ArgString format: [Function] [userID] [fileName]
             String[] instructionArgs = instructionStr.split(" ", 3);
             int args = instructionArgs.length;
@@ -389,29 +388,46 @@ public class LoadBalancer {
             fileName = instructionArgs[2].split("\\.")[0];
             fileExtension = instructionArgs[2].split("\\.")[1];
 
-            if (args > 1)
-                result = new Instruction(instruction, Integer.parseInt(instructionArgs[1]),
-                        fileName, fileExtension);
-            else // bad instruction
-                result = new Instruction();
+            if (args > 1) {
+                // Ensure user exists
+                int userID = Integer.parseInt(instructionArgs[1]);
+                MySQLDB db = new MySQLDB(".logFile.txt");
+                if (!db.userExists(userID)) {
+                    logger.log("Instruction Ignored. Failed to register User %d.", userID);
+                    return result;
+                }
+                        
+                result = new Instruction(instruction, userID, fileName, fileExtension);
+            }
+            else result = new Instruction();  // bad instruction
         }
         catch (IOException e) {
             // failed to read line, default to no instruction
             System.out.printf("Failed to read input: %s\n", e.getMessage());
         }
 
-        logger.log("Recieved Instruction: %d %d %s", result.function.ordinal(), result.userID, result.fileName + result.extension);
+        if (result.function != UserFunctions.NO_INSTRUCTION) {
+            logger.log("Recieved Instruction: %d %d %s", result.function.ordinal(), result.userID, result.fileName + result.extension);
+        }
         return result;
     }
 
     private void CreateUploadTasks(Instruction _instruction) {
         // File to Upload should be scp'd into the container before making an instruction
 
-        ArrayList<String> fileChunkNames = new ArrayList<>();
+        // Produce File Record
+        MySQLDB db = new MySQLDB(".logFile.txt");
+        boolean exists = db.ensureFileExists(_instruction.userID, _instruction.getFileName());
+        if (!exists) {
+            logger.log("Failed to recognise or create File Record for User %d File %s", 
+                    _instruction.userID, _instruction.getFileName());
+            return;
+        }
+        
+        ArrayList<String> fileChunkNames;
         try {
             // Encrypts and splits file into 4 chunks
-            File fileToEncrypt = new File(_instruction.fileName + _instruction.extension);
-            fileChunkNames = FileEncrypter.encryptFile(fileToEncrypt, Integer.toString(_instruction.userID));
+            fileChunkNames = FileEncrypter.encryptFile(_instruction.getFileName(), _instruction.userID);
         }
         catch (Exception e) {
             logger.log("Failed to create Upload Task: %s\n", e.getMessage());
@@ -435,9 +451,11 @@ public class LoadBalancer {
         }
 
         // Assign all tasks to file containers:
-        for (Task t : uploadTasks) {
-            t.assignAssociatedTasks(uploadTasks);
-            addToLeastBusyContainer(t);
+        for (int t = 0; t < uploadTasks.size(); t++) {
+            Task task = uploadTasks.get(t);
+            
+            task.assignAssociatedTasks(uploadTasks);
+            addToLeastBusyContainer(task);
         }
 
         logger.log(Arrays.toString(msgs.toArray()));
@@ -548,7 +566,7 @@ public class LoadBalancer {
         }
 
         // Merge into file of format [userID]_[fileOriginalName].type
-        String fileName = FileEncrypter.decryptFile(Integer.toString(_task.instruction.userID),
+        String fileName = FileEncrypter.decryptFile(_task.instruction.userID,
                 _task.instruction.fileName, _task.instruction.extension, _task.getNumChunks());
         if (fileName.isEmpty()) {
             logger.log("Failed to combine fileChunks for file: %s.", _task.instruction.fileName);
@@ -618,7 +636,7 @@ public class LoadBalancer {
             Task dt = removeTasks.get(i);
             addToContainer(containerIDs.get(i), dt);
 
-            String msg = String.format("Task Created: Retrieve Chunk %s from FileContainer %d",
+            String msg = String.format("Task Created: Remove Chunk %s from FileContainer %d",
                     dt.chunkName, dt.fileServerID);
             msgs.add(msg);
         }

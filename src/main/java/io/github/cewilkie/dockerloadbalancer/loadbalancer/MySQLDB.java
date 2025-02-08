@@ -42,7 +42,7 @@ public class MySQLDB {
         try {
             // DriverManager: The basic service for managing a set of JDBC drivers.
             DriverManager.setLoginTimeout(5);
-            Connection c = DriverManager.getConnection("jdbc:mysql://localhost/"+databaseName+"?useSSL=false", userName, password);
+            Connection c = DriverManager.getConnection("jdbc:mysql://databaseContainer1/"+databaseName+"?useSSL=false", userName, password);
             if (c != null) {
                 //
             } else {
@@ -52,6 +52,88 @@ public class MySQLDB {
         } catch (SQLException e) {
             logger.log("MySQL Connection Failed: " + e.getMessage());
             return null;
+        }
+    }
+    
+    public boolean addUser(int _id, String _name, boolean _admin) {
+        String insert = "insert into Users values (?,?,?)";
+        
+        try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(insert)) {
+            DatabaseConnector.prepareStatement(ps, insert,
+                    new Type[]{Type.INT, Type.STRING, Type.BOOLEAN},
+                    new Object[]{_id, _name, _admin});
+
+            ps.executeUpdate();
+            return true;
+        } catch (SQLException sqle) {
+            logger.log("Failed to add new User %s. Cause: %s", _name, sqle.getMessage());
+            return false;
+        }
+    }
+    
+    public void updateUser(int _id, boolean _admin) {
+        
+    }
+    
+    public void removeUser(int _id) {
+        
+    }
+    
+    public boolean userExists(int _id) {
+        String query = "select name from Users where id = ?";
+        
+        try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
+            DatabaseConnector.prepareStatement(ps, query,
+                    new Type[]{Type.INT}, new Object[]{_id});
+
+            ResultSet rs = ps.executeQuery();
+            if (!rs.next()) {
+                return addUser(_id, "NAME_NOT_SET", false);
+            }
+            
+            return true;
+        } catch (SQLException sqle) {
+            logger.log("Failed to find User %d. Cause: %s", _id, sqle.getMessage());
+            return false;
+        }
+    }
+            
+    public boolean uploadFile(int _userID, String _fileName) {
+        String insert = "insert into Files (ownerID, fileName, accessLevel, status) values (?,?,3,0)";
+
+        try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(insert)) {
+            DatabaseConnector.prepareStatement(ps, insert,
+                    new Type[]{Type.INT, Type.STRING},
+                    new Object[]{_userID, _fileName});
+
+            ps.executeUpdate();
+            return true;
+        } catch (SQLException sqle) {
+            logger.log("File %s Upload Failed. Failed to retrieve File Record. Cause: %s", _fileName, sqle.getMessage());
+            return false;
+        }
+    }
+    
+    public boolean ensureFileExists(int _userID, String _fileName) {
+        String query = "select fileName from Files where ownerID = ? and fileName = ?";
+        String insert = "insert into Files (ownerID, fileName, accessLevel, status) values (?,?,3,0)";
+        
+        try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
+            DatabaseConnector.prepareStatement(ps, query,
+                    new Type[]{Type.INT, Type.STRING},
+                    new Object[]{_userID, _fileName});
+
+            ResultSet file = ps.executeQuery();
+            if (!file.next()) {
+                // create File Record
+                return uploadFile(_userID, _fileName);
+            }
+
+            return true;
+
+        } catch (SQLException sqle) {
+            logger.log("File %s Upload Failed. Failed to retrieve File Record. Cause: %s", _fileName, sqle.getMessage());
+            return false;
         }
     }
 
