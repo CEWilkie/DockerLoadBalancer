@@ -14,6 +14,8 @@ import java.security.spec.InvalidKeySpecException;
 import java.util.Arrays;
 import java.util.Random;
 import java.util.Scanner;
+import java.util.concurrent.locks.Lock;
+import java.util.concurrent.locks.ReentrantLock;
 
 import io.github.cewilkie.dockerloadbalancer.universal.Logger;
 
@@ -28,6 +30,9 @@ import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
 
 
+
+
+
 public class sqliteDB {
     // Connection
     private final String fileName = "jdbc:sqlite:comp20081.db";
@@ -38,6 +43,9 @@ public class sqliteDB {
     private final int iterations = 10000;
     private final int keylength = 256;
     private String saltValue;
+
+    // Sync Thread Locking
+    public static Lock syncLock = new ReentrantLock();
 
     // Logger
     Logger logger;
@@ -93,6 +101,7 @@ public class sqliteDB {
 
     public User registerUser(String _user, String _encPass, boolean _admin) {
         String register = "insert into Users (name, password, admin) values (?,?,?)";
+        syncLock.lock();
 
         try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(register)) {
 
@@ -105,6 +114,8 @@ public class sqliteDB {
             logger.log("Failed to register new User %s. Cause: %s", _user, sqle.getMessage());
         }
 
+        syncLock.unlock();
+
         Pair<Integer, Boolean> newUserInfo = validateUser(_user, _encPass);
         if (newUserInfo.getKey() == -1) return null;
         return new User(newUserInfo.getKey(), _user, newUserInfo.getValue());
@@ -113,6 +124,7 @@ public class sqliteDB {
 
     public void removeUser(int _userID) {
         String remove = "delete from Users where id = ?";
+        syncLock.lock();
 
         try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(remove)) {
             DatabaseConnector.prepareStatement(ps, remove,
@@ -123,10 +135,13 @@ public class sqliteDB {
         } catch (SQLException sqle) {
             logger.log("Failed to remove UserID %s. Cause: %s", _userID, sqle.getMessage());
         }
+
+        syncLock.unlock();
     }
 
     public void userChangeName(int _userID, String _newName) {
         String update = "update Users set name = ? where id = ?";
+        syncLock.lock();
 
         try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(update)) {
             DatabaseConnector.prepareStatement(ps, update,
@@ -137,10 +152,13 @@ public class sqliteDB {
         } catch (SQLException sqle) {
             logger.log("Failed to Change UserID %d Name to %s. Cause: %s", _userID, _newName, sqle.getMessage());
         }
+
+        syncLock.unlock();
     }
 
     public void userChangePassword(int _userID, String _password) {
         String update = "update Users set password = ? where id = ?";
+        syncLock.lock();
 
         try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(update)) {
             DatabaseConnector.prepareStatement(ps, update,
@@ -151,11 +169,14 @@ public class sqliteDB {
         } catch (SQLException sqle) {
             logger.log("Failed to Change UserID %d Password. Cause: %s", _userID, sqle.getMessage());
         }
+
+        syncLock.unlock();
     }
 
     public Pair<Integer, Boolean> validateUser(String _user, String _pass) {
         String query = "select id, admin from Users where name = ? and password = ?";
         Pair<Integer, Boolean> returnUser = new Pair<>(-1, false);
+        syncLock.lock();
 
         try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
             DatabaseConnector.prepareStatement(ps, query,
@@ -170,11 +191,15 @@ public class sqliteDB {
             logger.log("Failed to validate user %s. Cause: %s", _user, sqle.getMessage());
         }
 
+        syncLock.unlock();
         return returnUser;
     }
 
     public int getUserID(String _userName) {
         String query = "select id from Users where name = ?";
+        syncLock.lock();
+
+        int result = -1;
 
         try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
             DatabaseConnector.prepareStatement(ps, query,
@@ -182,17 +207,20 @@ public class sqliteDB {
                     new Object[]{_userName});
 
             ResultSet rs = ps.executeQuery();
-            if (!rs.next()) return -1;
-            return rs.getInt("id");
-
+            if (rs.next()) result = rs.getInt("id");
         } catch (SQLException sqle) {
             logger.log("Failed to retrieve id for User Name %s. Cause: %s", _userName, sqle.getMessage());
-            return -1;
         }
+
+        syncLock.unlock();
+        return result;
     }
 
     public boolean getUserAdminPriv(int _userID) {
         String query = "select admin from Users where id = ? and admin = true";
+        syncLock.lock();
+
+        boolean result = false;
 
         try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
             DatabaseConnector.prepareStatement(ps, query,
@@ -200,13 +228,13 @@ public class sqliteDB {
                     new Object[]{_userID});
 
             ResultSet rs = ps.executeQuery();
-            if (!rs.next()) return false; // no data
-            else return rs.getBoolean("admin");
-
+            if (rs.next()) result = rs.getBoolean("admin");
         } catch (SQLException sqle) {
-
+            logger.log("Failed to get Admin for User %d. Cause: %s", _userID, sqle.getMessage());
         }
-        return false;
+
+        syncLock.unlock();
+        return result;
     }
 
 
@@ -215,6 +243,8 @@ public class sqliteDB {
     public boolean addUserFile(int _ownerID, String _fileName, int _accessLevel, int _remote, int _creatorID) {
         String update = "insert into Files (ownerID, fileName, accessLevel, remote, creatorID) values " +
                 "(?, ?, ?, ?, ?)";
+        syncLock.lock();
+
         try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(update)) {
             DatabaseConnector.prepareStatement(ps, update,
                     new DatabaseConnector.Type[]{DatabaseConnector.Type.INT, DatabaseConnector.Type.STRING, DatabaseConnector.Type.INT,
@@ -226,11 +256,14 @@ public class sqliteDB {
         } catch (SQLException sqle) {
             logger.log("Failed to add new File %s to User %d. Cause: %s %d", _fileName, _ownerID, sqle.getMessage(), sqle.getErrorCode());
             return false;
+        } finally {
+            syncLock.unlock();
         }
     }
 
     public boolean removeUserFile(int _ownerID, String _fileName) {
         String update = "delete from Files where ownerID = ? and fileName = ?";
+        syncLock.lock();
 
         try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(update)) {
             DatabaseConnector.prepareStatement(ps, update,
@@ -243,11 +276,15 @@ public class sqliteDB {
         } catch (SQLException sqle) {
             logger.log("Failed to remove File %s from User %d. Cause: %s", _fileName, _ownerID, sqle.getMessage());
             return false;
+        } finally {
+            syncLock.unlock();
         }
     }
 
     public boolean fileExists(int _ownerID, String _fileName) {
         String query = "select fileName from Files where ownerID = ? and fileName = ?";
+        syncLock.lock();
+
         try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
             DatabaseConnector.prepareStatement(ps, query,
                 new DatabaseConnector.Type[]{DatabaseConnector.Type.INT, DatabaseConnector.Type.STRING},
@@ -257,12 +294,15 @@ public class sqliteDB {
         } catch (SQLException sqle) {
             logger.log("Failed to find File %s from User %d. Cause: %s", _fileName, _ownerID, sqle.getMessage());
             return false;
+        } finally {
+            syncLock.unlock();
         }
     }
 
     public ObservableList<UserFile> getUserFiles(int _userID) {
         String query = "select fileName, accessLevel, remote, creatorID, name from Files, Users where ownerID = ? and creatorID = id";
         ObservableList<UserFile> userFiles = FXCollections.observableArrayList();
+        syncLock.lock();
 
         try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
             DatabaseConnector.prepareStatement(ps, query,
@@ -283,12 +323,14 @@ public class sqliteDB {
             logger.log("Failed to retrieve Files for user %d. Cause: %s", _userID, sqle.getMessage());
         }
 
+        syncLock.unlock();
         return userFiles;
     }
 
     public ObservableList<UserFile> getSharedFiles(int _creatorID) {
         String query = "select ownerID, name, fileName, remote, accessLevel from Files, Users where creatorID = ? and creatorID != ownerID and ownerID = id";
         ObservableList<UserFile> userFiles = FXCollections.observableArrayList();
+        syncLock.lock();
 
         try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
             DatabaseConnector.prepareStatement(ps, query,
@@ -309,11 +351,13 @@ public class sqliteDB {
                     sqle.getMessage());
         }
 
+        syncLock.unlock();
         return userFiles;
     }
 
     public void updateUserFilePermissions(int _accessLevel, String _fileName, int _userID) {
         String update = "update Files set accessLevel = ? where fileName = ? and ownerID = ?";
+        syncLock.lock();
 
         try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(update)) {
             DatabaseConnector.prepareStatement(ps, update,
@@ -325,12 +369,15 @@ public class sqliteDB {
             logger.log("Failed to execute File Permissions Update for User %d on File %s. Cause: %s",
                     _userID, _fileName, sqle.getMessage());
         }
+
+        syncLock.unlock();
     }
 
     public int userHasFilePermissions(int _userID, String _fileName, int[] _accessLevel) {
         String query = "select accessLevel, creatorID from Files where fileName = ? and ownerID = ?";
         int permissionLevel;
         int creatorID;
+        syncLock.lock();
 
         try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
             DatabaseConnector.prepareStatement(ps, query,
@@ -351,21 +398,27 @@ public class sqliteDB {
             logger.log("Failed to execute File Permissions Update for User %d on File %s. Cause: %s",
                     _userID, _fileName, sqle.getMessage());
             return -1;
+        } finally {
+            syncLock.unlock();
         }
 
         // check has permissions
+        int result = -1;
         for (int level : _accessLevel) {
             if (level == permissionLevel) {
-                return creatorID;
+                result = creatorID;
+                break;
             }
         }
 
         // no match
-        return -1;
+        syncLock.unlock();
+        return result;
     }
 
     public int getUserFilePermissions(int _userID, String _fileName) {
         String query = "select accessLevel from Files where ownerID = ? and fileName = ?";
+        syncLock.lock();
 
         try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
             DatabaseConnector.prepareStatement(ps, query,
@@ -385,6 +438,8 @@ public class sqliteDB {
             logger.log("Error occured whilst attempting to determine if File exists Locally. Cause: %s",
                     sqle.getMessage());
             return -1;
+        } finally {
+            syncLock.unlock();
         }
     }
 
@@ -392,6 +447,7 @@ public class sqliteDB {
         // remote: 0 = local, 1 = remote, 2 = local/remote
         String query = "select remote from Files where ownerID = ? and fileName = ?";
         int remoteVal = -1;
+        syncLock.lock();
 
         try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
             DatabaseConnector.prepareStatement(ps, query,
@@ -402,6 +458,7 @@ public class sqliteDB {
             if (!rs.next()) {
                 UserInterfaceElements.raiseError("Error!", "The File Requested: " + _fileName +
                         " was not found in the database. Suggested Actions: try refreshing the database.");
+                syncLock.unlock();
                 return false;
             }
 
@@ -420,12 +477,14 @@ public class sqliteDB {
             }
         }
 
+        syncLock.unlock();
         return match;
     }
 
     public boolean updateFileRemote(int _userID, String _fileName, int _remote) {
         // remote: 0 = local, 1 = remote, 2 = local/remote
         String update = "update Files set remote = ? where ownerID = ? and fileName = ?";
+        syncLock.lock();
 
         try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(update)) {
             DatabaseConnector.prepareStatement(ps, update,
@@ -438,11 +497,14 @@ public class sqliteDB {
             logger.log("Failed to update remote value for User %d File %s. Cause: %s", _userID, _fileName,
                     sqle.getMessage());
             return false;
+        } finally {
+            syncLock.unlock();
         }
     }
 
     public boolean userOwnsFile(int _userID, String _fileName) {
         String query = "select creatorID from Files where fileName = ? and ownerID = ?";
+        syncLock.lock();
 
         try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
             DatabaseConnector.prepareStatement(ps, query,
@@ -459,6 +521,8 @@ public class sqliteDB {
         } catch (SQLException sqle) {
             logger.log("Error occured checking User %d 's ownership of file %s. Cause: %s", _userID, _fileName, sqle.getMessage());
             return false;
+        } finally {
+            syncLock.unlock();
         }
     }
 

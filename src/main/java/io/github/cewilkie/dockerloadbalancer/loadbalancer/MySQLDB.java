@@ -6,13 +6,39 @@ import io.github.cewilkie.dockerloadbalancer.universal.Logger;
 import javafx.util.Pair;
 
 import java.io.FileNotFoundException;
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
+import java.sql.*;
 import java.util.ArrayList;
+import java.util.concurrent.locks.Lock;
+import java.util.concurrent.locks.ReentrantLock;
 
+
+class LockingConnection implements AutoCloseable {
+    public Connection connection;
+    public static Lock lock = new ReentrantLock();
+
+    LockingConnection(String _connectionURL, String _userName, String _password) throws SQLException {
+        lock.lock();
+
+        // DriverManager: The basic service for managing a set of JDBC drivers.
+        DriverManager.setLoginTimeout(5);
+        connection = DriverManager.getConnection(_connectionURL, _userName, _password);
+
+        if (connection == null) {
+            lock.unlock();
+            throw new SQLException("Failed to make Database Connection");
+        }
+    }
+
+    @Override
+    public void close() throws SQLException {
+        if (connection != null && !connection.isClosed()) connection.close();
+        lock.unlock();
+    }
+
+    public PreparedStatement prepareStatement(String _sqlStatement) throws SQLException {
+        return connection.prepareStatement(_sqlStatement);
+    }
+}
 
 public class MySQLDB {
     // connection info
@@ -32,7 +58,7 @@ public class MySQLDB {
         }
     }
 
-    private Connection openConnection() {
+    private LockingConnection openConnection() {
         try {
             Class.forName("com.mysql.jdbc.Driver");
         } catch (ClassNotFoundException cnfe) {
@@ -40,15 +66,7 @@ public class MySQLDB {
         }
 
         try {
-            // DriverManager: The basic service for managing a set of JDBC drivers.
-            DriverManager.setLoginTimeout(5);
-            Connection c = DriverManager.getConnection("jdbc:mysql://databaseContainer1/"+databaseName+"?useSSL=false", userName, password);
-            if (c != null) {
-                //
-            } else {
-                logger.log("Failed to make Database connection");
-            }
-            return c;
+            return new LockingConnection("jdbc:mysql://databaseContainer1/"+databaseName+"?useSSL=false", userName, password);
         } catch (SQLException e) {
             logger.log("MySQL Connection Failed: " + e.getMessage());
             return null;
@@ -58,7 +76,7 @@ public class MySQLDB {
     public boolean addUser(int _id, String _name, boolean _admin) {
         String insert = "insert into Users values (?,?,?)";
         
-        try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(insert)) {
+        try (LockingConnection c = openConnection(); PreparedStatement ps = c.prepareStatement(insert)) {
             DatabaseConnector.prepareStatement(ps, insert,
                     new Type[]{Type.INT, Type.STRING, Type.BOOLEAN},
                     new Object[]{_id, _name, _admin});
@@ -82,7 +100,7 @@ public class MySQLDB {
     public boolean userExists(int _id) {
         String query = "select name from Users where id = ?";
         
-        try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
+        try (LockingConnection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
             DatabaseConnector.prepareStatement(ps, query,
                     new Type[]{Type.INT}, new Object[]{_id});
 
@@ -101,7 +119,7 @@ public class MySQLDB {
     public boolean uploadFile(int _userID, String _fileName) {
         String insert = "insert into Files (ownerID, fileName, accessLevel, status) values (?,?,3,0)";
 
-        try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(insert)) {
+        try (LockingConnection c = openConnection(); PreparedStatement ps = c.prepareStatement(insert)) {
             DatabaseConnector.prepareStatement(ps, insert,
                     new Type[]{Type.INT, Type.STRING},
                     new Object[]{_userID, _fileName});
@@ -116,9 +134,8 @@ public class MySQLDB {
     
     public boolean ensureFileExists(int _userID, String _fileName) {
         String query = "select fileName from Files where ownerID = ? and fileName = ?";
-        String insert = "insert into Files (ownerID, fileName, accessLevel, status) values (?,?,3,0)";
         
-        try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
+        try (LockingConnection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
             DatabaseConnector.prepareStatement(ps, query,
                     new Type[]{Type.INT, Type.STRING},
                     new Object[]{_userID, _fileName});
@@ -140,7 +157,7 @@ public class MySQLDB {
     public void UploadFileChunk(int _userID, String _fileName, int _serverID, int _chunkIndex) {
         String query = "select fileName from Files where ownerID = ? and fileName = ?";
 
-        try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
+        try (LockingConnection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
             DatabaseConnector.prepareStatement(ps, query,
                     new Type[]{Type.INT, Type.STRING},
                     new Object[]{_userID, _fileName});
@@ -173,7 +190,7 @@ public class MySQLDB {
         String query = "select status from Files where ownerID = ? and fileName = ?";
         String update = "update Files set status = ? where ownerID = ? and fileName = ?";
 
-        try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
+        try (LockingConnection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
             DatabaseConnector.prepareStatement(ps, query,
                     new Type[]{Type.INT, Type.STRING},
                     new Object[]{_userID, _fileName});
@@ -206,7 +223,7 @@ public class MySQLDB {
     public boolean canLockFile(int _userID, String _fileName, LoadBalancer.FileStatus _status) {
         String query = "select status from Files where ownerID = ? and fileName = ?";
 
-        try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
+        try (LockingConnection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
             DatabaseConnector.prepareStatement(ps, query,
                     new Type[]{Type.INT, Type.STRING},
                     new Object[]{_userID, _fileName});
@@ -225,7 +242,7 @@ public class MySQLDB {
     public void unlockFile(int _userID, String _fileName) {
         String update = "update Files set status = ? where ownerID = ? and fileName = ?";
 
-        try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(update)) {
+        try (LockingConnection c = openConnection(); PreparedStatement ps = c.prepareStatement(update)) {
             DatabaseConnector.prepareStatement(ps, update,
                     new Type[]{Type.INT, Type.INT, Type.STRING},
                     new Object[]{LoadBalancer.FileStatus.STABLE.ordinal(), _userID, _fileName});
@@ -243,7 +260,7 @@ public class MySQLDB {
 
         ArrayList<Pair<Integer, Integer>> containerIndexPairs = new ArrayList<>();
 
-        try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
+        try (LockingConnection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
             DatabaseConnector.prepareStatement(ps, query,
                     new Type[]{Type.INT, Type.STRING},
                     new Object[]{_userID, _fileName});
@@ -253,6 +270,7 @@ public class MySQLDB {
                 int container = rs.getInt("container");
                 int index = rs.getInt("chunkIndex");
                 Pair<Integer, Integer> ci = new Pair<>(container, index);
+                containerIndexPairs.add(ci);
             }
 
             return containerIndexPairs;
