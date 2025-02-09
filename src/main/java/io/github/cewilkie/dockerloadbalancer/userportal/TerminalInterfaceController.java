@@ -28,7 +28,7 @@ public class TerminalInterfaceController {
     @FXML private ComboBox<String> containerSelection;
     @FXML private TextField commandInput;
     @FXML private TextArea commandOutput;
-    @FXML private Button commandButton;
+    @FXML private Button commandButton, adminPageButton;
 
     private final String[] validCommands = new String[]{
             "ls", "mv", "cp", "cd", "mkdir", "ps", "whoami", "tree", "nano", "rm"
@@ -72,6 +72,32 @@ public class TerminalInterfaceController {
         }
     }
 
+    @FXML
+    private void loadAdminPage() {
+        Stage secondaryStage = new Stage();
+        Stage primaryStage = (Stage) adminPageButton.getScene().getWindow();
+        try {
+            // Move To File Sharing Page
+            FXMLLoader loader = new FXMLLoader();
+            loader.setLocation(getClass().getResource("admininfopage.fxml"));
+            Parent root = loader.load();
+
+            // Initialise with current User
+            AdminInfopageController controller = loader.getController();
+            controller.initialise(currentUser);
+
+            Scene scene = new Scene(root, 640, 480);
+            secondaryStage.setScene(scene);
+            secondaryStage.setTitle("Admin Window");
+            secondaryStage.show();
+            primaryStage.close();
+
+            currentUser = null;
+        } catch (Exception e) {
+            logger.log("Failed to load Admin Info Page. Cause: %s", e.getMessage());
+        }
+    }
+
     public void initialise(User _currentUser) {
         currentUser = _currentUser;
 
@@ -83,7 +109,10 @@ public class TerminalInterfaceController {
                 logger.log("Failed to Set/Create User %d 's Working Directory", currentUser.getID());
             }
         }
-        
+
+        // Button to open FileContainer HealthChecking / Logs
+        adminPageButton.setVisible(currentUser.isAdmin());
+
         // Reset command output
         commandInput.clear();
         commandOutput.clear();
@@ -92,6 +121,7 @@ public class TerminalInterfaceController {
         // Populate containerSelection
         containerSelection.getItems().clear();
         containerSelection.setValue(validContainers.get(0));
+
         if (currentUser.isAdmin()) {
             containerSelection.getItems().addAll(validContainers);
         }

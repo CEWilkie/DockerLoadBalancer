@@ -132,7 +132,7 @@ public class UserHomepageController {
 
             Scene scene = new Scene(root, 640, 480);
             secondaryStage.setScene(scene);
-            secondaryStage.setTitle("Share Files");
+            secondaryStage.setTitle("User Terminal");
             secondaryStage.show();
             primaryStage.close();
 

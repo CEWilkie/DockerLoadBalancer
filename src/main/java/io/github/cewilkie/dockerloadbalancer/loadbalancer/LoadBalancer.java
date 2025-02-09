@@ -56,7 +56,7 @@ public class LoadBalancer {
         UPLOAD_FILE, DOWNLOAD_FILE, REMOVE_FILE,
 
         // Further Server Instructions
-        CLOSE_SERVER, NO_INSTRUCTION,
+        RETURN_CONTAINER_STATUS, CLOSE_SERVER, NO_INSTRUCTION,
     }
 
     // FileServers

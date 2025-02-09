@@ -5,7 +5,8 @@ module io.github.cewilkie.dockerloadbalancer {
     requires java.base;
     requires java.sql;
     requires org.xerial.sqlitejdbc;
-    requires jsch; // added
+    requires jsch;
+    requires jdk.jshell; // added
 
     exports io.github.cewilkie.dockerloadbalancer.loadbalancer;
     opens io.github.cewilkie.dockerloadbalancer.loadbalancer to javafx.fxml;

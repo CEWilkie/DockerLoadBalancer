@@ -6,6 +6,7 @@ import javafx.util.Pair;
 
 import java.io.*;
 import java.net.Socket;
+import java.util.ArrayList;
 
 public class User {
     private int userID = -1;
@@ -77,12 +78,51 @@ public class User {
             // Will hang whilst waiting for a message
             return messageReader.readLine();
         } catch (IOException e) {
-            logger.log("Failed to retrive messages from loadBalance. Cause: %s", e.getMessage());
+            logger.log("Failed to retrive messages from loadBalancer. Cause: %s", e.getMessage());
             return null;
         }
     }
 
+    public ArrayList<FileContainerInfo> retrieveContainerStatuses() {
+        if (userSocket == null) return new ArrayList<>();
 
+        ArrayList<FileContainerInfo> fileContainerInfos = new ArrayList<>();
+
+        try {
+            InputStreamReader isr =  new InputStreamReader(userSocket.getInputStream());
+            BufferedReader messageReader = new BufferedReader(isr);
+
+            String line;
+            while ((line = messageReader.readLine()) != null) {
+                String[] lineArgs = line.split(" ");
+
+                // Is info in line for File Container
+                if (lineArgs[0].equals("FC")) {
+                    if (lineArgs[1].equals("END")) break;
+
+                    int id = Integer.parseInt(lineArgs[1]);
+                    int tasks = Integer.parseInt(lineArgs[2]);
+                    int totalTaskTime = Integer.parseInt(lineArgs[3]);
+
+                    FileContainerInfo fci = new FileContainerInfo(id, tasks, totalTaskTime);
+                    fileContainerInfos.add(fci);
+                }
+
+                // line doesnt begin with FC, discard
+            }
+        } catch (IOException e) {
+            logger.log("Failed to retrieve File Container Info from loadBalancer. Cause: %s", e.getMessage());
+            return new ArrayList<>();
+        }
+
+        //
+        for (int i = 0; i < fileContainerInfos.size(); i++) {
+            FileContainerInfo fci = fileContainerInfos.get(i);
+            fci.calculateRelativeLoad(fileContainerInfos);
+        }
+
+        return fileContainerInfos;
+    }
 
 
     public int getID() { return userID; }
