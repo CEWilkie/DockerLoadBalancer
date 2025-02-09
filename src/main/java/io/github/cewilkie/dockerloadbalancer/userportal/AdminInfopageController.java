@@ -10,9 +10,7 @@ import javafx.scene.control.*;
 import javafx.scene.control.cell.PropertyValueFactory;
 import javafx.stage.Stage;
 
-import java.io.File;
-import java.io.FileNotFoundException;
-import java.io.IOException;
+import java.io.*;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -100,8 +98,23 @@ public class AdminInfopageController {
 
     @FXML
     private void refreshLogsPane() {
+        logText.clear();
 
+        if (logger == null) {
+            UserInterfaceElements.raiseError("Cannot Open logFile", "Log File does not exist");
+            return;
+        }
 
+        File logFile = new File(logger.getLogFileName());
+        try {
+            FileReader fr = new FileReader(logFile);
+            BufferedReader br = new BufferedReader(fr);
 
+            String line;
+            while ((line = br.readLine()) != null) {
+                logText.appendText(line + "\n");
+            }
+
+        } catch (IOException e) { /* This will not occur*/ }
     }
 }

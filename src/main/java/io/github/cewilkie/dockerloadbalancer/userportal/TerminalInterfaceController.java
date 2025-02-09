@@ -86,7 +86,7 @@ public class TerminalInterfaceController {
             AdminInfopageController controller = loader.getController();
             controller.initialise(currentUser);
 
-            Scene scene = new Scene(root, 640, 480);
+            Scene scene = new Scene(root, 846, 480);
             secondaryStage.setScene(scene);
             secondaryStage.setTitle("Admin Window");
             secondaryStage.show();

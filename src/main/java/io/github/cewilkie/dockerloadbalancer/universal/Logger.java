@@ -68,4 +68,6 @@ public class Logger {
             System.out.println(message);
         }
     }
+
+    public String getLogFileName() { return logFileName; }
 }
