@@ -127,14 +127,43 @@ public class FileShareController {
         boolean shareSuccess = db.addUserFile(shareUser.getID(), selectedFile.getName(),
                 accessLevel.ordinal(), 1, currentUser.getID());
         if (shareSuccess) {
-            UserInterfaceElements.raiseError("File Shared", "User " + username + " has recieved the file: " + selectedFile.getName());
+            UserInterfaceElements.raiseConfirm("File Shared", "User " + username + " has recieved the file: " + selectedFile.getName());
         }
         else UserInterfaceElements.raiseError("Cannot Share File", "Encountered an unexpected Error whilst sharing the file.");
     }
 
     @FXML
     private void unshareFile() {
+        if (selectedFile == null) {
+            UserInterfaceElements.raiseError("Cannot Unshare File","No File has been Selected");
+            return;
+        }
 
+        // Validate Username Input
+        String username = shareWithUserName.getText();
+        User shareUser = validateUsername(username);
+        if (shareUser == null) return;
+
+        // ensure user has already been shared the file
+        sqliteDB db = new sqliteDB();
+        if (!db.fileExists(shareUser.getID(), selectedFile.getName())) {
+            UserInterfaceElements.raiseError("Cannot Unshare File", "User has not been shared this file");
+            return;
+        }
+
+        // Ensure the user unsharing the file is the file creator
+        if (!db.userOwnsFile(currentUser.getID(), selectedFile.getName())) {
+            UserInterfaceElements.raiseError("Cannot Unshare File", "Only the file creator can share / unshare a file");
+            return;
+        }
+
+        boolean success = db.removeUserFile(shareUser.getID(), selectedFile.getName());
+        if (!success) {
+            UserInterfaceElements.raiseError("Unshared File",
+                    "User " + shareUser.getName() + " No longer can access file " + selectedFile.getName());
+        }
+        else UserInterfaceElements.raiseError("Failed to Unshare File",
+                "Encountered an unexpected Error whilst unsharing the file");
     }
 
     @FXML
