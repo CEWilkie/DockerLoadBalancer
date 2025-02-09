@@ -7,13 +7,10 @@ package io.github.cewilkie.dockerloadbalancer.userportal;
 import java.io.*;
 import java.sql.*;
 
-import java.util.Base64;
+import java.util.*;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.security.spec.InvalidKeySpecException;
-import java.util.Arrays;
-import java.util.Random;
-import java.util.Scanner;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -216,27 +213,30 @@ public class sqliteDB {
         return result;
     }
 
-    public boolean getUserAdminPriv(int _userID) {
-        String query = "select admin from Users where id = ? and admin = true";
+    public ArrayList<User> getAllUsers() {
+        String query = "select id, name, admin from Users";
         syncLock.lock();
 
-        boolean result = false;
+        ArrayList<User> users = new ArrayList<>();
 
         try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
-            DatabaseConnector.prepareStatement(ps, query,
-                    new DatabaseConnector.Type[]{DatabaseConnector.Type.INT},
-                    new Object[]{_userID});
+            DatabaseConnector.prepareStatement(ps, query, new DatabaseConnector.Type[]{}, new Object[]{});
 
             ResultSet rs = ps.executeQuery();
-            if (rs.next()) result = rs.getBoolean("admin");
+            while (!rs.next()) {
+                int id = rs.getInt("id");
+                String name = rs.getString("name");
+                boolean admin = rs.getBoolean("admin");
+                users.add(new User(id, name, admin));
+            }
+
         } catch (SQLException sqle) {
-            logger.log("Failed to get Admin for User %d. Cause: %s", _userID, sqle.getMessage());
+            logger.log("Failed to retrieve User information. Cause: %s", sqle.getMessage());
         }
 
         syncLock.unlock();
-        return result;
+        return users;
     }
-
 
 
 
@@ -316,7 +316,8 @@ public class sqliteDB {
                 int remote = rs.getInt("remote");
                 
                 UserFile file = new UserFile(fileName, remote, accessLevel);
-                if (rs.getInt("creatorID") != _userID) file.setCreator(rs.getString("name"));
+                if (rs.getInt("creatorID") != _userID)
+                    file.setCreator(rs.getInt("creatorID"), rs.getString("name"));
                 userFiles.add(file);
             }
         } catch (SQLException sqle) {
@@ -526,7 +527,34 @@ public class sqliteDB {
         }
     }
 
+    public ArrayList<UserFile> getAllFiles() {
+        String query = "select ownerID, fileName, remote, creatorID from Files";
+        ArrayList<UserFile> results = new ArrayList<>();
+        syncLock.lock();
 
+        try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
+            DatabaseConnector.prepareStatement(ps, query,
+                    new DatabaseConnector.Type[]{}, new Object[]{});
+
+            ResultSet rs = ps.executeQuery();
+            while (rs.next()) {
+                int ownerID = rs.getInt("ownerID");
+                String fileName = rs.getString("fileName");
+                int remote = rs.getInt("remote");
+                int creatorID = rs.getInt("creatorID");
+
+                UserFile userFile = new UserFile(fileName, remote, UserFile.AccessLevel.HIDDEN);
+                userFile.setOwner(ownerID, "");
+                userFile.setCreator(creatorID, "");
+                results.add(userFile);
+            }
+
+        } catch (SQLException sqle) {
+            logger.log("Failed to retrieve File Records. Cause: %s", sqle.getMessage());
+        }
+
+        return results;
+    }
 
 
 

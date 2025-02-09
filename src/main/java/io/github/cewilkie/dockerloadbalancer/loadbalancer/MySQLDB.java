@@ -89,8 +89,18 @@ public class MySQLDB {
         }
     }
     
-    public void updateUser(int _id, boolean _admin) {
-        
+    public void updateUser(int _id, String _name, boolean _admin) {
+        String update = "update Users set name = ? and admin = ? where id = ?";
+
+        try (LockingConnection c = openConnection(); PreparedStatement ps = c.prepareStatement(update)) {
+            DatabaseConnector.prepareStatement(ps, update,
+                    new Type[]{Type.STRING, Type.BOOLEAN, Type.INT},
+                    new Object[]{_name, _admin, _id});
+
+            ps.executeUpdate();
+        } catch (SQLException sqle) {
+            logger.log("Failed to update User %d. Cause: %s", _id, sqle.getMessage());
+        }
     }
     
     public void removeUser(int _id) {
@@ -115,9 +125,27 @@ public class MySQLDB {
             return false;
         }
     }
-            
+
+    public ArrayList<Integer> getAllUserIDs() {
+        String query = "select id from Users";
+        ArrayList<Integer> results = new ArrayList<>();
+
+        try (LockingConnection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
+            DatabaseConnector.prepareStatement(ps, query, new Type[]{}, new Object[]{});
+
+            ResultSet rs = ps.executeQuery();
+            while (rs.next()) {
+                results.add(rs.getInt("id"));
+            }
+        } catch (SQLException sqle) {
+            logger.log("Failed to retrieve Users. Cause: %s",  sqle.getMessage());
+        }
+
+        return results;
+    }
+
     public boolean uploadFile(int _userID, String _fileName) {
-        String insert = "insert into Files (ownerID, fileName, accessLevel, status) values (?,?,3,0)";
+        String insert = "insert into Files (ownerID, fileName, status, remote) values (?,?,0,0)";
 
         try (LockingConnection c = openConnection(); PreparedStatement ps = c.prepareStatement(insert)) {
             DatabaseConnector.prepareStatement(ps, insert,
@@ -131,7 +159,42 @@ public class MySQLDB {
             return false;
         }
     }
-    
+
+    public boolean confirmFileUpload(int _userID, String _fileName) {
+        String update = "update Files set remote = 1 where ownerID = ? and fileName = ?";
+
+        try (LockingConnection c = openConnection(); PreparedStatement ps = c.prepareStatement(update)) {
+            DatabaseConnector.prepareStatement(ps, update,
+                    new Type[]{Type.INT, Type.STRING},
+                    new Object[]{_userID, _fileName});
+
+            ps.executeUpdate();
+            return true;
+        } catch (SQLException sqle) {
+            logger.log("File %s Confirmation Failed. Cause: %s", _fileName, sqle.getMessage());
+            return false;
+        }
+    }
+
+    public boolean fileIsRemote(int _userID, String _fileName) {
+        String query = "select remote from Files where ownerID = ? and fileName = ?";
+        boolean result = false;
+
+        try (LockingConnection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
+            DatabaseConnector.prepareStatement(ps, query,
+                    new Type[]{Type.INT, Type.STRING},
+                    new Object[]{_userID, _fileName});
+
+            ResultSet rs = ps.executeQuery();
+            if (rs.next()) result = rs.getBoolean("remote");
+
+        } catch (SQLException sqle) {
+            logger.log("File %s Confirmation Failed. Cause: %s", _fileName, sqle.getMessage());
+        }
+
+        return result;
+    }
+
     public boolean ensureFileExists(int _userID, String _fileName) {
         String query = "select fileName from Files where ownerID = ? and fileName = ?";
         
@@ -155,35 +218,18 @@ public class MySQLDB {
     }
 
     public void UploadFileChunk(int _userID, String _fileName, int _serverID, int _chunkIndex) {
-        String query = "select fileName from Files where ownerID = ? and fileName = ?";
+        String update = "insert into FileChunks values (?,?,?,?)";
 
-        try (LockingConnection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
-            DatabaseConnector.prepareStatement(ps, query,
-                    new Type[]{Type.INT, Type.STRING},
-                    new Object[]{_userID, _fileName});
-
-            ResultSet file = ps.executeQuery();
-            if (!file.next()) {
-                // if no fileName found, upload file info
-                String update = "insert into Files (ownerID, fileName, accessLevel) values (?, ?, -1)";
-                DatabaseConnector.prepareStatement(ps, update,
-                        new Type[]{Type.INT, Type.STRING},
-                        new Object[]{_userID, _fileName});
-                ps.executeUpdate();
-            }
-
-            // Upload FileChunk record
-            String update = "insert into FileChunks values (?,?,?,?)";
+        try (LockingConnection c = openConnection(); PreparedStatement ps = c.prepareStatement(update)) {
             DatabaseConnector.prepareStatement(ps, update,
                     new Type[]{Type.INT, Type.STRING, Type.INT, Type.INT},
                     new Object[]{_userID, _fileName, _serverID, _chunkIndex});
-            ps.executeUpdate();
 
+            ps.executeUpdate();
+            logger.log("FileChunk %s Uploaded.", _fileName);
         } catch (SQLException sqle) {
-            logger.log("File %s Upload Failed. Failed to retrieve File Record. Cause: %s", _fileName, sqle.getMessage());
-            return;
+            logger.log("File %s Upload Failed. Failed to Upload File Chunk. Cause: %s", _fileName, sqle.getMessage());
         }
-        logger.log("File %s Uploaded.", _fileName);
     }
 
     public boolean attemptLockFile(int _userID, String _fileName, LoadBalancer.FileStatus _status) {

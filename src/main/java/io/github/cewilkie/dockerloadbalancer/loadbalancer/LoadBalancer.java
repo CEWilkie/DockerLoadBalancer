@@ -496,6 +496,11 @@ public class LoadBalancer {
 
         logger.log("Completed Task: Upload fileChunk %s to Container %d",
                 _task.chunkName, _task.fileServerID);
+
+        if (_task.associatedTasksComplete()) {
+            // Mark file as remote
+            mySQLDB.confirmFileUpload(_task.instruction.userID, _task.instruction.getFileName());
+        }
     }
 
     private void CreateDownloadTasks(Instruction _instruction) {

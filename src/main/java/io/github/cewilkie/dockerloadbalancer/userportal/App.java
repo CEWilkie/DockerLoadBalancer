@@ -5,6 +5,7 @@ import com.jcraft.jsch.ChannelExec;
 import com.jcraft.jsch.JSch;
 import com.jcraft.jsch.JSchException;
 import com.jcraft.jsch.Session;
+import io.github.cewilkie.dockerloadbalancer.loadbalancer.MySQLDB;
 import javafx.application.Application;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
@@ -12,7 +13,9 @@ import javafx.scene.Scene;
 import javafx.stage.Stage;
 
 import java.io.*;
+import java.lang.reflect.Array;
 import java.net.Socket;
+import java.util.ArrayList;
 import java.util.Scanner;
 
 /**
@@ -20,6 +23,12 @@ import java.util.Scanner;
  */
 
 public class App extends Application {
+    private static Thread syncThread = new Thread(App::syncDatabase);
+    private static boolean runSync = true;
+
+    private static final sqliteDB sqliteDB = new sqliteDB();
+    private static final MySQLDB mySQLDB = new MySQLDB(".logFile.txt");
+
     @Override
     public void start(Stage stage) throws IOException {
         Stage secondaryStage = new Stage();
@@ -31,10 +40,76 @@ public class App extends Application {
         Scene scene = new Scene(root, 640, 480);
         secondaryStage.setScene(scene);
         secondaryStage.setTitle("Login Page");
+        secondaryStage.setOnCloseRequest(event -> {
+            try {
+                runSync = false;
+                syncThread.join();
+            } catch (InterruptedException e) {
+                throw new RuntimeException(e);
+            }
+        });
+
         secondaryStage.show();
     }
 
     public static void main(String[] args) {
         launch(args);
+
+        // Start thread to sync databases every few minutes
+        // joins on window closure
+        syncThread.start();
+
+    }
+
+    private static void syncDatabase() {
+        // Users - ensure record of each user exists in remote.
+        ArrayList<User> users = sqliteDB.getAllUsers();
+        for (User user : users) {
+            boolean exists = mySQLDB.userExists(user.getID());
+            if (!exists) {
+                // Create remote record of User if it doesnt already exist
+                mySQLDB.addUser(user.getID(), user.getName(), user.isAdmin());
+            }
+            else {
+                // Ensure remote details match
+                mySQLDB.updateUser(user.getID(), user.getName(), user.isAdmin());
+            }
+        }
+
+        // If user Doesnt exist in local, remove from Remote.
+        ArrayList<Integer> remoteIDs = mySQLDB.getAllUserIDs();
+        for (int id : remoteIDs) {
+            boolean inLocal = false;
+            for (User user : users) {
+                if (user.getID() == id) {
+                    inLocal = true;
+                    break;
+                }
+            }
+
+            if (!inLocal) {
+                mySQLDB.removeUser(id);
+            }
+        }
+
+        // Files
+        ArrayList<UserFile> localFiles = sqliteDB.getAllFiles();
+        for (UserFile file : localFiles) {
+            // Recieve update on if file is remote
+            boolean remote = mySQLDB.fileIsRemote(file.getOwnerID(), file.getName());
+            if (remote) {
+                sqliteDB.updateFileRemote(file.getOwnerID(), file.getName(), 2);
+            }
+        }
+
+        // No requirement to upload local file info to Remote, that is handled if a file is sent to LoadBalancer
+
+        // Wait, before recursive calling
+        try {
+            Thread.sleep(5 * 60 * 1000); // 5mins
+        } catch (InterruptedException ie) {};
+
+        if (runSync) syncDatabase();
+        // else exits recursive chain
     }
 }
