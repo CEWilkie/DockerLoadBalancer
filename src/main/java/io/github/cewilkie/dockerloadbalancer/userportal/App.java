@@ -17,6 +17,7 @@ import java.lang.reflect.Array;
 import java.net.Socket;
 import java.util.ArrayList;
 import java.util.Scanner;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * JavaFX App
@@ -24,7 +25,7 @@ import java.util.Scanner;
 
 public class App extends Application {
     private static Thread syncThread = new Thread(App::syncDatabase);
-    private static boolean runSync = true;
+    private static AtomicBoolean runSync = new AtomicBoolean(true);
 
     private static final sqliteDB sqliteDB = new sqliteDB();
     private static final MySQLDB mySQLDB = new MySQLDB(".logFile.txt");
@@ -42,7 +43,7 @@ public class App extends Application {
         secondaryStage.setTitle("Login Page");
         secondaryStage.setOnCloseRequest(event -> {
             try {
-                runSync = false;
+                runSync.set(false);
                 syncThread.join();
             } catch (InterruptedException e) {
                 throw new RuntimeException(e);
@@ -106,10 +107,15 @@ public class App extends Application {
 
         // Wait, before recursive calling
         try {
-            Thread.sleep(5 * 60 * 1000); // 5mins
+            int sleptTime = 0;
+            while (sleptTime < 5 * 60 * 1000) { // 5mins
+                Thread.sleep(10 * 1000);
+                sleptTime += (10*1000);
+                if (!runSync.get()) break;
+            }
         } catch (InterruptedException ie) {};
 
-        if (runSync) syncDatabase();
+        if (runSync.get()) syncDatabase();
         // else exits recursive chain
     }
 }

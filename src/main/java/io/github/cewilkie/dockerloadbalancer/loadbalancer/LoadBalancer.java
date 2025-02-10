@@ -79,9 +79,6 @@ public class LoadBalancer {
     public enum SchedulingAlgorithm {
         ROUND_ROBIN, FCFS, SHORTEST_FIRST,
     }
-    public enum FileStatus {
-        STABLE, UPLOADING, DOWNLOADING, REMOVING
-    }
 
     private void AwaitUserConnection() throws IOException {
         userSocket = serverSocket.accept();
@@ -435,14 +432,16 @@ public class LoadBalancer {
         }
 
         // Create task for each of the chunks to be processed
+        long lockID = System.currentTimeMillis();
         ArrayList<Task> uploadTasks = new ArrayList<>();
         ArrayList<String> msgs = new ArrayList<>();
+
         int chunkIndex = 1;
         for (String fileChunkName : fileChunkNames) {
             int processingTime = taskTimeRandom.nextInt(60) + 30;
             processingTime = (int)(processingTime * delayModifier);
 
-            Task fileTask = new Task(_instruction, fileChunkName, chunkIndex, processingTime);
+            Task fileTask = new Task(_instruction, fileChunkName, chunkIndex, processingTime, lockID);
             uploadTasks.add(fileTask);
 
             String msg = String.format("Task Created: Upload Chunk %s to FileContainer %d", fileChunkName, fileTask.fileServerID);
@@ -508,6 +507,7 @@ public class LoadBalancer {
         ArrayList<Pair<Integer, Integer>> chunks;
         chunks = mySQLDB.retrieveFileChunks(_instruction.userID, _instruction.getFileName());
 
+        long lockID = System.currentTimeMillis();
         List<Task> downloadTasks = new ArrayList<>();
         List<Integer> containerIDs = new ArrayList<>();
 
@@ -518,7 +518,7 @@ public class LoadBalancer {
             int processingTime = taskTimeRandom.nextInt(60) + 30;
             processingTime = (int)(processingTime * delayModifier);
             String chunkName = _instruction.userID + "_" + _instruction.fileName + index + ".en";
-            Task newTask = new Task(_instruction, chunkName, index, processingTime);
+            Task newTask = new Task(_instruction, chunkName, index, processingTime, lockID);
 
             downloadTasks.add(newTask);
             containerIDs.add(container);
@@ -615,8 +615,10 @@ public class LoadBalancer {
         chunks = mySQLDB.retrieveFileChunks(_instruction.userID, _instruction.fileName + _instruction.extension);
 
         // Create tasks for each chunk, chunks stored as format: [userID]_[fileOriginalName][chunkNumber].en
+        long lockID = System.currentTimeMillis();
         ArrayList<Task> removeTasks = new ArrayList<>();
         ArrayList<Integer> containerIDs = new ArrayList<>();
+
         for (var ciPair : chunks) {
             int container = ciPair.getKey();
             int index = ciPair.getValue();
@@ -624,7 +626,7 @@ public class LoadBalancer {
             processingTime = (int)(processingTime * delayModifier);
 
             String chunkName = _instruction.userID + "_" + _instruction.fileName + index + ".en";
-            Task newTask = new Task(_instruction, chunkName, index, processingTime);
+            Task newTask = new Task(_instruction, chunkName, index, processingTime, lockID);
 
             removeTasks.add(newTask);
             containerIDs.add(container);

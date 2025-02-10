@@ -14,7 +14,7 @@ public class DatabaseConnector {
     }
 
     public enum Type {
-        STRING, INT, BOOLEAN
+        STRING, INT, BOOLEAN, LONG
     }
 
     public static void prepareStatement(PreparedStatement _ps, String _query, Type[] _types, Object[] _values) {
@@ -37,6 +37,10 @@ public class DatabaseConnector {
 
                     case BOOLEAN:
                         _ps.setBoolean(i, (Boolean)_values[i-1]);
+                        break;
+
+                    case LONG:
+                        _ps.setLong(i, (Long)_values[i-1]);
                         break;
                 }
                 i++;

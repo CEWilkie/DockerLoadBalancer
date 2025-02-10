@@ -17,9 +17,9 @@ public class Task {
 
     // For the tasks of other chunks in a file
     private List<Task> associatedTasks;
-    LoadBalancer.FileStatus lockStatus = LoadBalancer.FileStatus.STABLE;
+    long lockID;
 
-    Task(Instruction _instruction, String _chunkName, int _chunkIndex, int _processingTime) {
+    Task(Instruction _instruction, String _chunkName, int _chunkIndex, int _processingTime, long _lockID) {
         creationTime = System.currentTimeMillis();
 
         instruction = _instruction;
@@ -27,13 +27,7 @@ public class Task {
         chunkIndex = _chunkIndex;
         processingTime = _processingTime * 1000; // seconds -> milliseconds
 
-        // Status
-        if (instruction.function == LoadBalancer.UserFunctions.UPLOAD_FILE)
-            lockStatus = LoadBalancer.FileStatus.UPLOADING;
-        else if (instruction.function == LoadBalancer.UserFunctions.DOWNLOAD_FILE)
-            lockStatus = LoadBalancer.FileStatus.DOWNLOADING;
-        else if (instruction.function == LoadBalancer.UserFunctions.REMOVE_FILE)
-            lockStatus = LoadBalancer.FileStatus.REMOVING;
+        lockID = _lockID;
     }
 
     boolean hasStarted() { return startTime != 0L; }
@@ -41,7 +35,7 @@ public class Task {
 
         // Attempt to lock File
         MySQLDB db = new MySQLDB(".logFile.txt");
-        boolean success = db.attemptLockFile(instruction.userID, instruction.getFileName(), lockStatus);
+        boolean success = db.attemptLockFile(instruction.userID, instruction.getFileName(), lockID);
         if (!success) return false;
 
         // Lock success, start task
@@ -60,7 +54,8 @@ public class Task {
     }
 
     public boolean canStart() {
-        return new MySQLDB(".logFile.txt").canLockFile(instruction.userID, instruction.getFileName(), lockStatus);
+        return new MySQLDB(".logFile.txt").canLockFile(instruction.userID,
+                instruction.getFileName(), lockID);
     }
 
     public void assignAssociatedTasks(List<Task> _tasks) {

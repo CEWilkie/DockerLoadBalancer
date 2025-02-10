@@ -145,7 +145,7 @@ public class MySQLDB {
     }
 
     public boolean uploadFile(int _userID, String _fileName) {
-        String insert = "insert into Files (ownerID, fileName, status, remote) values (?,?,0,0)";
+        String insert = "insert into Files (ownerID, fileName, locked, remote) values (?,?,0,0)";
 
         try (LockingConnection c = openConnection(); PreparedStatement ps = c.prepareStatement(insert)) {
             DatabaseConnector.prepareStatement(ps, insert,
@@ -232,9 +232,9 @@ public class MySQLDB {
         }
     }
 
-    public boolean attemptLockFile(int _userID, String _fileName, LoadBalancer.FileStatus _status) {
-        String query = "select status from Files where ownerID = ? and fileName = ?";
-        String update = "update Files set status = ? where ownerID = ? and fileName = ?";
+    public boolean attemptLockFile(int _userID, String _fileName, long _lock) {
+        String query = "select locked from Files where ownerID = ? and fileName = ?";
+        String update = "update Files set locked = ? where ownerID = ? and fileName = ?";
 
         try (LockingConnection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
             DatabaseConnector.prepareStatement(ps, query,
@@ -244,13 +244,13 @@ public class MySQLDB {
             ResultSet rs = ps.executeQuery();
             if (!rs.next()) return false; // No such file
 
-            if (_status.ordinal() == rs.getInt("status")) return true; // Already locked under same action
-            else if (LoadBalancer.FileStatus.STABLE.ordinal() == rs.getInt("status")) {
+            if (_lock == rs.getLong("locked")) return true; // Already locked under same action
+            else if (0 == rs.getInt("locked")) {
                 // File is Lockable -> Lock file
                 PreparedStatement psu = c.prepareStatement(update);
                 DatabaseConnector.prepareStatement(psu, update,
-                        new Type[]{Type.INT, Type.INT, Type.STRING},
-                        new Object[]{_status.ordinal(), _userID, _fileName}
+                        new Type[]{Type.LONG, Type.INT, Type.STRING},
+                        new Object[]{_lock, _userID, _fileName}
                         );
 
                 psu.executeUpdate();
@@ -259,15 +259,15 @@ public class MySQLDB {
             }
             else return false; // Already locked by another process
 
-        } catch (SQLException | NullPointerException sqle) {
-            logger.log("Failed to retrieve status for File %s user %d. Cause: %s", _fileName,
+        } catch (SQLException sqle) {
+            logger.log("Failed to retrieve locked for File %s user %d. Cause: %s", _fileName,
                     _userID, sqle.getMessage());
             return false;
         }
     }
 
-    public boolean canLockFile(int _userID, String _fileName, LoadBalancer.FileStatus _status) {
-        String query = "select status from Files where ownerID = ? and fileName = ?";
+    public boolean canLockFile(int _userID, String _fileName, long _lock) {
+        String query = "select locked from Files where ownerID = ? and fileName = ?";
 
         try (LockingConnection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
             DatabaseConnector.prepareStatement(ps, query,
@@ -276,27 +276,27 @@ public class MySQLDB {
 
             ResultSet rs = ps.executeQuery();
             if (!rs.next()) return false;
-            if (_status.ordinal() == rs.getInt("status")) return true; // Already locked under same action
-            else return LoadBalancer.FileStatus.STABLE.ordinal() == rs.getInt("status"); // Not locked, and is lockable
+            if (_lock == rs.getLong("locked")) return true; // Already locked under same action
+            else return (0 == rs.getInt("locked")); // Not locked, and is lockable
         } catch (SQLException | NullPointerException sqle) {
-            logger.log("Failed to retrieve status for File %s user %d. Cause: %s", _fileName,
+            logger.log("Failed to retrieve locked for File %s user %d. Cause: %s", _fileName,
                     _userID, sqle.getMessage());
             return false;
         }
     }
 
     public void unlockFile(int _userID, String _fileName) {
-        String update = "update Files set status = ? where ownerID = ? and fileName = ?";
+        String update = "update Files set locked = 0 where ownerID = ? and fileName = ?";
 
         try (LockingConnection c = openConnection(); PreparedStatement ps = c.prepareStatement(update)) {
             DatabaseConnector.prepareStatement(ps, update,
-                    new Type[]{Type.INT, Type.INT, Type.STRING},
-                    new Object[]{LoadBalancer.FileStatus.STABLE.ordinal(), _userID, _fileName});
+                    new Type[]{Type.INT, Type.STRING},
+                    new Object[]{_userID, _fileName});
 
             ps.executeUpdate();
 
         } catch (SQLException | NullPointerException sqle) {
-            logger.log("Failed to retrieve status for File %s user %d. Cause: %s", _fileName,
+            logger.log("Failed to retrieve locked for File %s user %d. Cause: %s", _fileName,
                     _userID, sqle.getMessage());
         }
     }
