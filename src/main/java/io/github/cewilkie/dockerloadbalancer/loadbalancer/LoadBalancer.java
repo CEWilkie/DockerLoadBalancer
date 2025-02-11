@@ -420,7 +420,10 @@ public class LoadBalancer {
                     _instruction.userID, _instruction.getFileName());
             return;
         }
-        
+
+        // Retrieve any existing fileChunk locations
+        var chunkContainerIndexes = db.retrieveFileChunks(_instruction.userID, _instruction.getFileName());
+
         ArrayList<String> fileChunkNames;
         try {
             // Encrypts and splits file into 4 chunks
@@ -454,7 +457,19 @@ public class LoadBalancer {
             Task task = uploadTasks.get(t);
             
             task.assignAssociatedTasks(uploadTasks);
-            addToLeastBusyContainer(task);
+
+            // Check if a chunk of index already stored
+            boolean added = false;
+            for (var ci : chunkContainerIndexes) {
+                if (ci.getValue() == task.chunkIndex) {
+                    addToContainer(ci.getKey(), task);
+                    added = true;
+                    break;
+                }
+            }
+
+            // no chunks of this index yet stored, add to least busy
+            if (!added) addToLeastBusyContainer(task);
         }
 
         logger.log(Arrays.toString(msgs.toArray()));

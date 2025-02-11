@@ -137,7 +137,7 @@ public class MySQLDB {
             while (rs.next()) {
                 results.add(rs.getInt("id"));
             }
-        } catch (SQLException sqle) {
+        } catch (SQLException | NullPointerException sqle) {
             logger.log("Failed to retrieve Users. Cause: %s",  sqle.getMessage());
         }
 
