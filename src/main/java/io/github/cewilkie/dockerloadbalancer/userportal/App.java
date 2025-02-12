@@ -6,6 +6,7 @@ import com.jcraft.jsch.JSch;
 import com.jcraft.jsch.JSchException;
 import com.jcraft.jsch.Session;
 import io.github.cewilkie.dockerloadbalancer.loadbalancer.MySQLDB;
+import io.github.cewilkie.dockerloadbalancer.universal.Logger;
 import javafx.application.Application;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
@@ -54,15 +55,24 @@ public class App extends Application {
     }
 
     public static void main(String[] args) {
-        launch(args);
-
         // Start thread to sync databases every few minutes
         // joins on window closure
         syncThread.start();
+        
+        // GUI
+        launch(args);
+
 
     }
 
     private static void syncDatabase() {
+        try {
+            new Logger(".logFile.txt").log("Begin Database Sync");
+        } catch (FileNotFoundException fnfe) {
+            System.out.printf("Beggining Database Sync. LogFile not found. Cause: %s", fnfe.getMessage());
+        }
+        
+        
         // Users - ensure record of each user exists in remote.
         ArrayList<User> users = sqliteDB.getAllUsers();
         for (User user : users) {

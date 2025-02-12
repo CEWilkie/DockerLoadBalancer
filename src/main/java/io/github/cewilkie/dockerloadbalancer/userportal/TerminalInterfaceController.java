@@ -291,6 +291,8 @@ public class TerminalInterfaceController {
     private void executeRemoteCommand(String _commandStr) {
         Session session = openRemoteConnection();
 
+        writeCommand(_commandStr);
+        
         try {
             if (session == null) throw new JSchException("");
 
@@ -352,20 +354,22 @@ public class TerminalInterfaceController {
 
         // Ensure can find file
         if (original == null || destination == null || !original.exists()) {
-            writeOutput("ERROR: Failed to find file specified");
+            writeOutput("ERROR: Failed to find file specified\n");
             return;
         }
 
         // Is destination not a directory ? (means file name change)
-        if (!destination.isDirectory()) {
+        // Additional ensurance through file requireing .extension
+        if (!destination.isDirectory() && destination.getName().split("\\.").length > 1) {
             // Create new record for file
             sqliteDB db = new sqliteDB();
             boolean recordMade = db.addUserFile(currentUser.getID(), destination.getName(), 3,
                     0, currentUser.getID());
             if (!recordMade) {
-                writeOutput("ERROR: Failed to make record of new file name");
+                writeOutput("ERROR: Failed to make record of new file name\n");
                 return;
             }
+            else writeOutput("Created new file record");
 
             // Update record of old file name
             boolean localRemote = db.checkFileRemote(currentUser.getID(), original.getName(), new int[]{2});
@@ -377,6 +381,7 @@ public class TerminalInterfaceController {
         }
 
         executeCommand(_commandStr);
+        writeOutput("moved file\n");
     }
 
     private void cp(String _commandStr) {

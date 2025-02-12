@@ -79,7 +79,7 @@ public class AdminInfopageController {
 
     @FXML
     private void getFileContainerStatus() {
-        boolean success = currentUser.instructLoadBalancer(LoadBalancer.UserFunctions.RETURN_CONTAINER_STATUS, "_");
+        boolean success = currentUser.instructLoadBalancer(LoadBalancer.UserFunctions.RETURN_CONTAINER_STATUS, "_._");
         if (!success) {
             UserInterfaceElements.raiseError("Failed to Get Statuses",
                     "Failed to send message to Load Balancer");

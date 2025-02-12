@@ -379,42 +379,43 @@ public class sqliteDB {
         int permissionLevel;
         int creatorID;
         syncLock.lock();
-
-        try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
-            DatabaseConnector.prepareStatement(ps, query,
-                new DatabaseConnector.Type[]{DatabaseConnector.Type.STRING, DatabaseConnector.Type.INT},
-                new Object[]{_fileName, _userID});
-
-            ResultSet rs = ps.executeQuery();
-            if (!rs.next()) { // file not shared with user
-                UserInterfaceElements.raiseError("Error!", "The File Requested: " + _fileName +
-                        " has not been shared with this user");
+        
+        try {
+            try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
+                DatabaseConnector.prepareStatement(ps, query,
+                        new DatabaseConnector.Type[]{DatabaseConnector.Type.STRING, DatabaseConnector.Type.INT},
+                        new Object[]{_fileName, _userID});
+                
+                ResultSet rs = ps.executeQuery();
+                if (!rs.next()) { // file not shared with user
+                    UserInterfaceElements.raiseError("Error!", "The File Requested: " + _fileName +
+                            " has not been shared with this user");
+                    return -1;
+                }
+                
+                creatorID = rs.getInt("creatorID");
+                permissionLevel = rs.getInt("accessLevel");
+                
+            } catch (SQLException sqle) {
+                logger.log("Failed to execute File Permissions Update for User %d on File %s. Cause: %s",
+                        _userID, _fileName, sqle.getMessage());
                 return -1;
+            } 
+            
+            // check has permissions
+            int result = -1;
+            for (int level : _accessLevel) {
+                if (level == permissionLevel) {
+                    result = creatorID;
+                    break;
+                }
             }
-
-            creatorID = rs.getInt("creatorID");
-            permissionLevel = rs.getInt("accessLevel");
-
-        } catch (SQLException sqle) {
-            logger.log("Failed to execute File Permissions Update for User %d on File %s. Cause: %s",
-                    _userID, _fileName, sqle.getMessage());
-            return -1;
+            
+            return result;
+            
         } finally {
             syncLock.unlock();
         }
-
-        // check has permissions
-        int result = -1;
-        for (int level : _accessLevel) {
-            if (level == permissionLevel) {
-                result = creatorID;
-                break;
-            }
-        }
-
-        // no match
-        syncLock.unlock();
-        return result;
     }
 
     public int getUserFilePermissions(int _userID, String _fileName) {
@@ -449,37 +450,41 @@ public class sqliteDB {
         String query = "select remote from Files where ownerID = ? and fileName = ?";
         int remoteVal = -1;
         syncLock.lock();
-
-        try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
-            DatabaseConnector.prepareStatement(ps, query,
-                    new DatabaseConnector.Type[]{DatabaseConnector.Type.INT, DatabaseConnector.Type.STRING},
-                    new Object[]{_userID, _fileName});
-
-            ResultSet rs = ps.executeQuery();
-            if (!rs.next()) {
-                UserInterfaceElements.raiseError("Error!", "The File Requested: " + _fileName +
-                        " was not found in the database. Suggested Actions: try refreshing the database.");
-                syncLock.unlock();
-                return false;
+        try {
+            try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
+                DatabaseConnector.prepareStatement(ps, query,
+                        new DatabaseConnector.Type[]{DatabaseConnector.Type.INT, DatabaseConnector.Type.STRING},
+                        new Object[]{_userID, _fileName});
+                
+                ResultSet rs = ps.executeQuery();
+                if (!rs.next()) {
+                    UserInterfaceElements.raiseError("Error!", "The File Requested: " + _fileName +
+                            " was not found in the database. Suggested Actions: try refreshing the database.");
+                    return false;
+                }
+                
+                // retrieve value for 'remote'
+                remoteVal = rs.getInt("remote");
+           
+                // Check remote value in _remoteValues list
+                boolean match = false;
+                for (int value : _remoteValues) {
+                    if (value == remoteVal) {
+                        match = true;
+                        break;
+                    }
+                } 
+                
+                return match;
             }
-
-            // retrieve value for 'remote'
-            remoteVal = rs.getInt("remote");
+            
         } catch (SQLException sqle) {
             logger.log("Error occured whilst attempting to determine if File exists Locally. Cause: %s", sqle.getMessage());
+            return false;
+        } finally {
+            syncLock.unlock();
         }
-
-        // Check remote value in _remoteValues list
-        boolean match = false;
-        for (int value : _remoteValues) {
-            if (value == remoteVal) {
-                match = true;
-                break;
-            }
-        }
-
-        syncLock.unlock();
-        return match;
+      
     }
 
     public boolean updateFileRemote(int _userID, String _fileName, int _remote) {
@@ -490,7 +495,7 @@ public class sqliteDB {
         try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement(update)) {
             DatabaseConnector.prepareStatement(ps, update,
                     new DatabaseConnector.Type[]{DatabaseConnector.Type.INT, DatabaseConnector.Type.INT, DatabaseConnector.Type.STRING},
-                    new Object[]{_userID, _fileName, _remote});
+                    new Object[]{_remote, _userID, _fileName});
 
             ps.executeUpdate();
             return true;
@@ -553,6 +558,7 @@ public class sqliteDB {
             logger.log("Failed to retrieve File Records. Cause: %s", sqle.getMessage());
         }
 
+        syncLock.unlock();
         return results;
     }
 
