@@ -186,10 +186,15 @@ public class UserHomepageController {
             return;
         }
 
-        currentUser.instructLoadBalancer(LoadBalancer.UserFunctions.DOWNLOAD_FILE, fileName);
+        if (creatorID != currentUser.getID()) {
+            currentUser.instructLoadBalancer(creatorID, LoadBalancer.UserFunctions.DOWNLOAD_FILE, fileName);
+        } else {
+            currentUser.instructLoadBalancer(LoadBalancer.UserFunctions.DOWNLOAD_FILE, fileName);
+        }
+        
         UserInterfaceElements.raiseConfirm("Requested File Successful", "The requested file will be " +
                 "automatically downloaded to your home directory soon");
-        logger.log("User %d has requested file %s from File Servers.", creatorID, fileName);
+        logger.log("User %d has requested file %s from File Servers.", currentUser.getID(), fileName);
     }
 
     @FXML
@@ -224,6 +229,7 @@ public class UserHomepageController {
         if (!userFile.exists()) {
             UserInterfaceElements.raiseError("Failed to find File", 
                     "Please ensure you use a relative path for the file from your userDirectory root");
+            return;
         }
         
         // Ensure file is locally stored (non-req)

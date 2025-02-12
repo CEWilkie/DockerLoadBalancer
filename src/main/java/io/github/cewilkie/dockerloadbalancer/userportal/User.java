@@ -70,6 +70,30 @@ public class User {
         }
     }
 
+    public boolean instructLoadBalancer(int _creatorID, LoadBalancer.UserFunctions _function, String _fileName) {
+        String message = String.format("%d %d %s %d", _function.ordinal(), userID, _fileName, _creatorID);
+
+        if (userSocket == null) {
+            logger.log("Failed to send instruction [%s] to loadBalancer. Cause: No Valid Socket Connection",
+                    message);
+            return false;
+        }
+
+        try {
+            OutputStream os = userSocket.getOutputStream();
+            PrintWriter messageWriter = new PrintWriter(os, true);
+
+            messageWriter.println(message);
+            messageWriter.flush(); // Backup for autoflush
+            
+            return true;
+        } catch (IOException e) {
+            logger.log("Failed to send instruction [%s] to loadBalancer. Cause: %s",
+                    message, e.getMessage());
+            return false;
+        }
+    }
+    
     public String retrieveLoadBalancerMessage(String _waitForMessage) {
         try {
             InputStreamReader isr =  new InputStreamReader(userSocket.getInputStream());
@@ -91,13 +115,25 @@ public class User {
         try {
             InputStreamReader isr =  new InputStreamReader(userSocket.getInputStream());
             BufferedReader messageReader = new BufferedReader(isr);
-
+            
+            // Wait for buffer to be ready
+            while (!messageReader.ready()) {
+                System.out.printf("WAITING \n");
+                try {
+                  Thread.sleep(500);
+                } catch (Exception e) {}
+            }
+            
+            System.out.printf("READING\n");
+            
             String line;
             while ((line = messageReader.readLine()) != null) {
+                System.out.printf("%s\n", line);
                 String[] lineArgs = line.split(" ");
 
                 // Is info in line for File Container
                 if (lineArgs[0].equals("FC")) {
+                    System.out.printf("LA1 : %s\n", lineArgs[1]);
                     if (lineArgs[1].equals("END")) break;
 
                     int id = Integer.parseInt(lineArgs[1]);
