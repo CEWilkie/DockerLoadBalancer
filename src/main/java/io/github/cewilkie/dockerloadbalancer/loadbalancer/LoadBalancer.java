@@ -20,12 +20,14 @@ recieves user function + argument string
 class Instruction {
     public LoadBalancer.UserFunctions function;
     public int userID;
+    public int recipientID;
     public String fileName;
     public String extension;
 
     public Instruction(LoadBalancer.UserFunctions _userFunction, int _userID, String _fileName, String _extension) {
         function = _userFunction;
         userID = _userID;
+        recipientID = userID;
         fileName = _fileName;
         extension = "." + _extension;
     }
@@ -373,20 +375,21 @@ public class LoadBalancer {
                 return result;
             }
             
-            // ArgString format: [Function] [userID] [fileName]
-            String[] instructionArgs = instructionStr.split(" ", 3);
+            // ArgString format: [Function] [userID] [fileName] 
+            // or [Function] [userID] [fileName] [recipientUserID]
+            String[] instructionArgs = instructionStr.split(" ", 4);
             int args = instructionArgs.length;
 
             // Convert first argument into instruction code
             UserFunctions instruction = UserFunctions.values()[Integer.parseInt(instructionArgs[0])];
 
-            // split filename into name and extension
-            String fileName, fileExtension;
-            fileName = instructionArgs[2].split("\\.")[0];
-            fileExtension = instructionArgs[2].split("\\.")[1];
-
             if (args > 1) {
-                // Ensure user exists
+                // split filename into name and extension
+                String fileName, fileExtension;
+                fileName = instructionArgs[2].split("\\.")[0];
+                fileExtension = instructionArgs[2].split("\\.")[1];
+                
+                // Ensure creator exists
                 int userID = Integer.parseInt(instructionArgs[1]);
                 MySQLDB db = new MySQLDB(".logFile.txt");
                 if (!db.userExists(userID)) {
@@ -395,6 +398,11 @@ public class LoadBalancer {
                 }
                         
                 result = new Instruction(instruction, userID, fileName, fileExtension);
+                if (args == 4) {
+                    // Different recipient to owner
+                    result.recipientID = Integer.parseInt(instructionArgs[3]);
+                }
+                
             }
             else result = new Instruction();  // bad instruction
         }
@@ -407,6 +415,33 @@ public class LoadBalancer {
             logger.log("Recieved Instruction: %d %d %s", result.function.ordinal(), result.userID, result.fileName + result.extension);
         }
         return result;
+    }
+    
+    private void ReturnFileContainerInfo() {
+        if (userSocket == null) return;
+        
+        try {
+            OutputStream os = userSocket.getOutputStream();
+            PrintWriter messageWriter = new PrintWriter(os, true);
+            
+            for (var fileServer : fileServers) {
+                int id = fileServer.getContainerID();
+                int tasks = fileServer.getIncomingRequests();
+                int totalTaskTime = (int)fileServer.getIncomingTaskTime();
+                
+                String msg = String.format("FC %d %d %d", id, tasks, totalTaskTime);
+                
+                messageWriter.println(msg);
+                messageWriter.flush();
+            }
+            
+            messageWriter.println("FC END");
+            messageWriter.flush();
+            
+            logger.log("Sent fileContainer info to user");
+        } catch (IOException e) {
+            logger.log("Failed to return FileContainerInfo to user. Cause: %s", e.getMessage());
+        }
     }
 
     private void CreateUploadTasks(Instruction _instruction) {
@@ -594,7 +629,7 @@ public class LoadBalancer {
         }
 
         // scp file from loadBalancer into userPortal local as [fileOriginalName].type
-        String destination = "userPortal:~/" + _task.instruction.userID + "/" + _task.instruction.getFileName();
+        String destination = "userPortal:~/" + _task.instruction.recipientID + "/" + _task.instruction.getFileName();
         ProcessBuilder fileTransfer = new ProcessBuilder("scp", fileName, destination);
 
         try {
@@ -711,6 +746,10 @@ public class LoadBalancer {
                     createRemovalTask(instruction);
                     break;
 
+                case RETURN_CONTAINER_STATUS:
+                    ReturnFileContainerInfo();
+                    break;
+                    
                 case CLOSE_SERVER:
                     running = false;
                     break;

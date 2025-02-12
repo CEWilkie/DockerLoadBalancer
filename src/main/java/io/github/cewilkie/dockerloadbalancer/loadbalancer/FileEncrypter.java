@@ -53,9 +53,9 @@ public class FileEncrypter {
             chunks++;
             // Create File for fileChunk, chunk index starts at 1
             // format: [userID]_[fileOriginalName][chunkNumber].en
-            String chunkName = fileName + chunks + ".en";
+            String chunkName = _userID + "_" + fileName + chunks + ".en";
             fileChunks.add(chunkName);
-            File fileChunk = new File(_userID + "_" + chunkName);
+            File fileChunk = new File(chunkName);
             fileChunk.createNewFile();
 
             // Encrypt Chunk
