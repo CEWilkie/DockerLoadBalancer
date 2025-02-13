@@ -28,8 +28,15 @@ public class FileContainerInfo {
         }
 
         // Calculate and format % relative task load to 2dp
-        BigDecimal bd = BigDecimal.valueOf(((double) taskTime / totalTaskTime) * 100);
-        relativeTaskLoad = bd.setScale(2, RoundingMode.HALF_UP).doubleValue();
+        System.out.printf("%d %d\n", taskTime, totalTaskTime);
+        if (totalTaskTime != 0) {
+            BigDecimal bd = BigDecimal.valueOf(((double) taskTime / totalTaskTime) * 100);
+            relativeTaskLoad = bd.setScale(2, RoundingMode.HALF_UP).doubleValue();
+        }
+        else {
+            relativeTaskLoad = 00.0;
+        }
+        
     }
 
     public int getContainerID() { return id; }

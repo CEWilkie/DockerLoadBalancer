@@ -557,7 +557,7 @@ public class sqliteDB {
         } catch (SQLException sqle) {
             logger.log("Failed to retrieve File Records. Cause: %s", sqle.getMessage());
         }
-
+ 
         syncLock.unlock();
         return results;
     }
