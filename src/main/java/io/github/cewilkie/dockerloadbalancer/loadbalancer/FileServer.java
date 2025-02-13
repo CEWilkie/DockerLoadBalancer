@@ -54,6 +54,7 @@ public class FileServer {
             currTask.processingTime -= (intReduction * _proportion);
             currTask.lastProcessingTime = System.currentTimeMillis();
             if (currTask.TaskComplete()) {
+                currentTask = null;
                 completedTask = processingQueue.poll();
                 completedTask.endTask();
             }
