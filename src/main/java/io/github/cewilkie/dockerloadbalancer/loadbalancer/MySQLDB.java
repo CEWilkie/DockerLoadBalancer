@@ -245,7 +245,7 @@ public class MySQLDB {
             if (!rs.next()) return false; // No such file
 
             if (_lock == rs.getLong("locked")) return true; // Already locked under same action
-            else if (0 == rs.getInt("locked")) {
+            else if (0L == rs.getLong("locked")) {
                 // File is Lockable -> Lock file
                 PreparedStatement psu = c.prepareStatement(update);
                 DatabaseConnector.prepareStatement(psu, update,
@@ -277,7 +277,7 @@ public class MySQLDB {
             ResultSet rs = ps.executeQuery();
             if (!rs.next()) return false;
             if (_lock == rs.getLong("locked")) return true; // Already locked under same action
-            else return (0 == rs.getInt("locked")); // Not locked, and is lockable
+            else return (0L == rs.getLong("locked")); // Not locked, and is lockable
         } catch (SQLException | NullPointerException sqle) {
             logger.log("Failed to retrieve locked for File %s user %d. Cause: %s", _fileName,
                     _userID, sqle.getMessage());

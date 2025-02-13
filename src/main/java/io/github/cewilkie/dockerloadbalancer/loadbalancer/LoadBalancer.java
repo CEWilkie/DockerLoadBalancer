@@ -404,7 +404,10 @@ public class LoadBalancer {
                 }
                 
             }
-            else result = new Instruction();  // bad instruction
+            else {
+                logger.log("Bad Instruction Recieved. %s", instructionStr);
+                result = new Instruction();
+            }  // bad instruction
         }
         catch (IOException e) {
             // failed to read line, default to no instruction
@@ -482,15 +485,16 @@ public class LoadBalancer {
             Task fileTask = new Task(_instruction, fileChunkName, chunkIndex, processingTime, lockID);
             uploadTasks.add(fileTask);
 
-            String msg = String.format("Task Created: Upload Chunk %s to FileContainer %d", fileChunkName, fileTask.fileServerID);
+            String msg = String.format("Task Created: Upload Chunk %s index %d\n", fileChunkName, chunkIndex);
             msgs.add(msg);
             chunkIndex++;
         }
-
+        logger.log(Arrays.toString(msgs.toArray()));
+        
         // Assign all tasks to file containers:
-        for (int t = 0; t < uploadTasks.size(); t++) {
-            Task task = uploadTasks.get(t);
-            
+        msgs.clear();
+        while (!uploadTasks.isEmpty()) {
+            Task task = uploadTasks.get(0);
             task.assignAssociatedTasks(uploadTasks);
 
             // Check if a chunk of index already stored
@@ -505,6 +509,8 @@ public class LoadBalancer {
 
             // no chunks of this index yet stored, add to least busy
             if (!added) addToLeastBusyContainer(task);
+            msgs.add(String.format("Chunk %s assigned Container %d\n", 
+                    task.chunkName, task.fileServerID));
         }
 
         logger.log(Arrays.toString(msgs.toArray()));
