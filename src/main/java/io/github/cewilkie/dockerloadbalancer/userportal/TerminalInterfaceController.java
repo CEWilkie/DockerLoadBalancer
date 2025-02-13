@@ -475,7 +475,7 @@ public class TerminalInterfaceController {
         }
 
         // File Record already exists, is it local?
-        boolean local = db.checkFileRemote(currentUser.getID(), file.getName(), new int[]{0});
+        boolean local = db.checkFileRemote(currentUser.getID(), file.getName(), new int[]{0,2});
         if (!local) {
             UserInterfaceElements.raiseError("File Not Local", "Please download the file to access it " +
                     "locally");

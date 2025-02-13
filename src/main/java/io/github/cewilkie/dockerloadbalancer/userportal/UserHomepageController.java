@@ -269,7 +269,13 @@ public class UserHomepageController {
         }
 
         // Instruct LoadBalancer
-        currentUser.instructLoadBalancer(LoadBalancer.UserFunctions.UPLOAD_FILE, userFile.getName());
+        if (creatorID != currentUser.getID()) {
+            User creator = new User(creatorID, "", false);
+            creator.instructLoadBalancer(LoadBalancer.UserFunctions.UPLOAD_FILE, fileName);
+        } else {
+            currentUser.instructLoadBalancer(LoadBalancer.UserFunctions.UPLOAD_FILE, fileName);
+        }
+        
         logger.log("User %d has requested file %s to be uploaded to File Servers.", creatorID, userFile.getName());
         UserInterfaceElements.raiseConfirm("Upload Sent!", "");
     }

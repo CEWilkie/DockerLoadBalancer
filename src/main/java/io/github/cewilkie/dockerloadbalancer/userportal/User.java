@@ -71,7 +71,7 @@ public class User {
     }
 
     public boolean instructLoadBalancer(int _creatorID, LoadBalancer.UserFunctions _function, String _fileName) {
-        String message = String.format("%d %d %s %d", _function.ordinal(), userID, _fileName, _creatorID);
+        String message = String.format("%d %d %s %d", _function.ordinal(), _creatorID, _fileName, userID);
 
         if (userSocket == null) {
             logger.log("Failed to send instruction [%s] to loadBalancer. Cause: No Valid Socket Connection",
@@ -118,23 +118,20 @@ public class User {
             
             // Wait for buffer to be ready
             while (!messageReader.ready()) {
-                System.out.printf("WAITING \n");
                 try {
                   Thread.sleep(500);
                 } catch (Exception e) {}
             }
             
-            System.out.printf("READING\n");
-            
             String line;
             while ((line = messageReader.readLine()) != null) {
-                System.out.printf("%s\n", line);
                 String[] lineArgs = line.split(" ");
 
                 // Is info in line for File Container
                 if (lineArgs[0].equals("FC")) {
-                    System.out.printf("LA1 : %s\n", lineArgs[1]);
-                    if (lineArgs[1].equals("END")) break;
+                    if (lineArgs[1].equals("END")) {
+                        break;
+                    }
 
                     int id = Integer.parseInt(lineArgs[1]);
                     int tasks = Integer.parseInt(lineArgs[2]);

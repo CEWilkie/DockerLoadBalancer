@@ -107,7 +107,7 @@ public class App extends Application {
         ArrayList<UserFile> localFiles = sqliteDB.getAllFiles();
         for (UserFile file : localFiles) {
             // Recieve update on if file is remote
-            boolean remote = mySQLDB.fileIsRemote(file.getOwnerID(), file.getName());
+            boolean remote = mySQLDB.fileIsRemote(file.getCreatorID(), file.getName());
             if (remote) {
                 sqliteDB.updateFileRemote(file.getOwnerID(), file.getName(), 2);
             }
