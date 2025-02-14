@@ -194,6 +194,22 @@ public class MySQLDB {
 
         return result;
     }
+    
+    public void fileRemoveRemote(int _userID, String _fileName) {
+         String update = "update Files set remote = 0 where ownerID = ? and fileName = ?";
+
+        try (LockingConnection c = openConnection(); PreparedStatement ps = c.prepareStatement(update)) {
+            DatabaseConnector.prepareStatement(ps, update,
+                    new Type[]{Type.INT, Type.STRING},
+                    new Object[]{_userID, _fileName});
+
+            ps.executeUpdate();
+     
+        } catch (SQLException sqle) {
+            logger.log("File %s Confirmation Failed. Cause: %s", _fileName, sqle.getMessage());
+
+        }
+    }
 
     public boolean ensureFileExists(int _userID, String _fileName) {
         String query = "select fileName from Files where ownerID = ? and fileName = ?";
@@ -328,6 +344,38 @@ public class MySQLDB {
     }
 
 
+    public int remainingChunks(int _userID, String _fileName) {
+        String query = "select remainingChunks from Files where ownerID = ? and fileName = ?";
+        int result = -1;
+        
+        try (LockingConnection c = openConnection(); PreparedStatement ps = c.prepareStatement(query)) {
+            DatabaseConnector.prepareStatement(ps, query,
+                    new Type[]{Type.INT, Type.STRING},
+                    new Object[]{_userID, _fileName});
 
+            ResultSet rs = ps.executeQuery();
+            if (rs.next()) result = rs.getInt("remainingChunks");
 
+        } catch (SQLException | NullPointerException sqle) {
+            logger.log("Failed to retrieve files for user %d. Cause: %s", _userID, sqle.getMessage());
+        }
+        
+        return result;
+    }
+    
+    public void setRemainingChunks(int _userID, String _fileName, int _chunks) {
+        String update = "update Files set remainingChunks = ? where ownerID = ? and fileName = ?";
+        
+        try (LockingConnection c = openConnection(); PreparedStatement ps = c.prepareStatement(update)) {
+            DatabaseConnector.prepareStatement(ps, update,
+                    new Type[]{Type.INT, Type.INT, Type.STRING},
+                    new Object[]{_chunks, _userID, _fileName});
+
+            ps.executeUpdate();
+
+        } catch (SQLException | NullPointerException sqle) {
+            logger.log("Failed to retrieve files for user %d. Cause: %s", _userID, sqle.getMessage());
+        }
+        
+    }
 }

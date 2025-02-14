@@ -491,11 +491,14 @@ public class LoadBalancer {
         }
         logger.log(Arrays.toString(msgs.toArray()));
         
+        int nChunks = uploadTasks.size();
+        
         // Assign all tasks to file containers:
         msgs.clear();
         while (!uploadTasks.isEmpty()) {
             Task task = uploadTasks.get(0);
-            task.assignAssociatedTasks(uploadTasks);
+            task.nChunks = nChunks;
+            uploadTasks.remove(0);
 
             // Check if a chunk of index already stored
             boolean added = false;
@@ -552,9 +555,13 @@ public class LoadBalancer {
         logger.log("Completed Task: Upload fileChunk %s to Container %d",
                 _task.chunkName, _task.fileServerID);
 
-        if (_task.associatedTasksComplete()) {
-            // Mark file as remote
-            mySQLDB.confirmFileUpload(_task.instruction.userID, _task.instruction.getFileName());
+        
+        // if all chunks completed
+        MySQLDB db = new MySQLDB(".logFile.txt");
+        int remainingChunks = db.remainingChunks(_task.instruction.userID, _task.instruction.getFileName());
+        
+        if (remainingChunks == -1) {
+            db.confirmFileUpload(_task.instruction.userID, _task.instruction.getFileName());
         }
     }
 
@@ -564,8 +571,7 @@ public class LoadBalancer {
         chunks = mySQLDB.retrieveFileChunks(_instruction.userID, _instruction.getFileName());
 
         long lockID = System.currentTimeMillis();
-        List<Task> downloadTasks = new ArrayList<>();
-        List<Integer> containerIDs = new ArrayList<>();
+        ArrayList<Task> downloadTasks = new ArrayList<>();
 
         // Create tasks for each chunk, chunks stored as format: [userID]_[fileOriginalName][chunkNumber].en
         for (var ciPair : chunks) {
@@ -575,9 +581,9 @@ public class LoadBalancer {
             processingTime = (int)(processingTime * delayModifier);
             String chunkName = _instruction.userID + "_" + _instruction.fileName + index + ".en";
             Task newTask = new Task(_instruction, chunkName, index, processingTime, lockID);
-
+            newTask.fileServerID = container;
+                    
             downloadTasks.add(newTask);
-            containerIDs.add(container);
         }
         
         if (downloadTasks.isEmpty()) {
@@ -585,18 +591,23 @@ public class LoadBalancer {
             return;
         }
         
+        int nChunks = downloadTasks.size();
+        System.out.printf("%d chunks to process\n", nChunks);
+        
         ArrayList<String> msgs = new ArrayList<>();
-        for (int i = 0; i < downloadTasks.size(); i++) {
-            Task dt = downloadTasks.get(i);
-            int containerID = containerIDs.get(i);
+        while (!downloadTasks.isEmpty()) {
+            Task dt = downloadTasks.get(0);
+            downloadTasks.remove(0);
+            int containerID = dt.fileServerID;
+            dt.nChunks = nChunks;
             
-            dt.assignAssociatedTasks(downloadTasks);
             addToContainer(containerID, dt);
             
-            String msg = String.format("Task Created: Retrieve Chunk %s from FileContainer %d", 
+            String msg = String.format("Task Created: Retrieve Chunk %s from FileContainer %d\n", 
                     dt.chunkName, dt.fileServerID);
             msgs.add(msg);
         }
+        
         
         logger.log(Arrays.toString(msgs.toArray()));
     }
@@ -620,7 +631,10 @@ public class LoadBalancer {
         }
 
         // cannot merge chunks into 1 file untill all chunks retrieved
-        if (!_task.associatedTasksComplete()) {
+        MySQLDB db = new MySQLDB(".logFile.txt");
+        int remainingChunks = db.remainingChunks(_task.instruction.userID, _task.instruction.getFileName());
+        
+        if (remainingChunks > 0) {
             logger.log("Completed Task: Download fileChunk %s from Container %d",
                     _task.chunkName, _task.fileServerID);
             return;
@@ -628,7 +642,7 @@ public class LoadBalancer {
 
         // Merge into file of format [userID]_[fileOriginalName].type
         String fileName = FileEncrypter.decryptFile(_task.instruction.userID,
-                _task.instruction.fileName, _task.instruction.extension, _task.getNumChunks());
+                _task.instruction.fileName, _task.instruction.extension, _task.nChunks);
         if (fileName.isEmpty()) {
             logger.log("Failed to combine fileChunks for file: %s.", _task.instruction.fileName);
             return;
@@ -650,7 +664,7 @@ public class LoadBalancer {
             // Set command to remove local file copy
             fileTransfer.command("rm", fileName);
 
-            // remove local copy of chunk
+            // remove local copy of file
             process = fileTransfer.start();
             if (process.waitFor() != 0) {
                 byte[] errBytes = process.getErrorStream().readAllBytes();
@@ -658,9 +672,11 @@ public class LoadBalancer {
                 throw new IOException(errStr);
             }
         } catch (Exception e) {
-            logger.log("Failed to move fileChunk %s to container %d. Cause: %s", _task.chunkName,
-                    _task.fileServerID, e.getMessage());
+            logger.log("Failed to move file %s to UserPortal. Cause: %s", _task.instruction.getFileName(),
+                e.getMessage());
         }
+        
+        
 
         logger.log("Completed Task: Retrieve user file %s", _task.instruction.fileName);
     }
@@ -673,7 +689,6 @@ public class LoadBalancer {
         // Create tasks for each chunk, chunks stored as format: [userID]_[fileOriginalName][chunkNumber].en
         long lockID = System.currentTimeMillis();
         ArrayList<Task> removeTasks = new ArrayList<>();
-        ArrayList<Integer> containerIDs = new ArrayList<>();
 
         for (var ciPair : chunks) {
             int container = ciPair.getKey();
@@ -683,9 +698,9 @@ public class LoadBalancer {
 
             String chunkName = _instruction.userID + "_" + _instruction.fileName + index + ".en";
             Task newTask = new Task(_instruction, chunkName, index, processingTime, lockID);
-
+            newTask.fileServerID = container;
+            
             removeTasks.add(newTask);
-            containerIDs.add(container);
         }
 
         // Failed to find any filechunks for specified file
@@ -694,12 +709,17 @@ public class LoadBalancer {
             return;
         }
 
+        
+        
         ArrayList<String> msgs = new ArrayList<>();
-        for (int i = 0; i < removeTasks.size(); i++) {
-            Task dt = removeTasks.get(i);
-            addToContainer(containerIDs.get(i), dt);
+        while (!removeTasks.isEmpty()) {
+            Task dt = removeTasks.get(0);
+            removeTasks.remove(0);
+            
+            int containerID = dt.fileServerID;
+            addToContainer(containerID, dt);
 
-            String msg = String.format("Task Created: Remove Chunk %s from FileContainer %d",
+            String msg = String.format("Task Created: Remove Chunk %s from FileContainer %d\n",
                     dt.chunkName, dt.fileServerID);
             msgs.add(msg);
         }
@@ -727,6 +747,9 @@ public class LoadBalancer {
             return;
         }
 
+         MySQLDB db = new MySQLDB(".logFile.txt");
+         db.fileRemoveRemote(_task.instruction.userID, _task.instruction.getFileName());
+        
         logger.log("Completed Task: Remove file %s.", _task.instruction.fileName + _task.instruction.extension);
     }
 

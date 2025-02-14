@@ -113,10 +113,12 @@ public class FileServer {
 
     public double getIncomingTaskTime() {
         double totalTime = 0;
-        for (Task t : processingQueue) {
-            totalTime += t.processingTime;
-        }
+        synchronized (processingQueue) {
+            for (Task t : processingQueue) {
+                totalTime += t.processingTime;
+            }
 
-        return totalTime;
+            return totalTime;
+        }
     }
 }
