@@ -67,7 +67,7 @@ public class LoadBalancer {
 
     // Artificial Delay Simulation
     Random taskTimeRandom = new Random();
-    private final double delayModifier = 0.1;
+    private final double delayModifier = 1.1;
 
     // Task Processing
     long lastLogTime = 0;
